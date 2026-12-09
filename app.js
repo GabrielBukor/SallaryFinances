@@ -1968,6 +1968,16 @@ document.addEventListener("keydown",event=>{
 });
 document.getElementById("sidebarToggleButton").addEventListener("click",toggleSidebar);
 
+function initializeHeaderPosition(){
+  const header=document.querySelector(".topbar");
+  const updatePosition=()=>{
+    header.classList.toggle("topbar-scrolls",header.getBoundingClientRect().height>window.innerHeight*.2);
+  };
+  new ResizeObserver(updatePosition).observe(header,{box:"border-box"});
+  window.addEventListener("resize",updatePosition);
+  updatePosition();
+}
+
 async function initializeApp(){
   const startupWatchdog=setTimeout(()=>{
     hideLoading();
@@ -1992,4 +2002,5 @@ async function initializeApp(){
   }
 }
 
+initializeHeaderPosition();
 initializeApp();

@@ -20,6 +20,10 @@ https://gabrielbukor.github.io/SallaryFinances/
 2. After authorization, later syncs and imports use the remembered storage
    folder handle without opening another folder-selection dialog.
 
+The upper header stays sticky while its height is at most 20% of the visible
+browser viewport. Taller headers scroll with the page. This adjusts automatically
+when the viewport or header size changes.
+
 ## Data storage
 
 ### Folder authorization
