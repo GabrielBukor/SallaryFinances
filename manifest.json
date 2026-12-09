@@ -1,0 +1,25 @@
+{
+  "name": "Mzdy - browser salary dashboard",
+  "short_name": "Mzdy",
+  "description": "Personal salary and payslip dashboard",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#19233a",
+  "background_color": "#f4f7fb",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

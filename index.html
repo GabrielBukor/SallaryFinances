@@ -3,7 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#19233a">
   <title>Mzdy – browser dashboard</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -77,6 +80,7 @@
         <input id="importPdfInput" type="file" accept=".pdf,application/pdf" multiple hidden>
         <input id="importJsonInput" type="file" accept=".json,application/json" multiple hidden>
         <div class="topbar-controls">
+          <button id="installAppButton" class="header-install-button" type="button" data-i18n="installApp" data-i18n-title="installAppTooltip" title="Install app" hidden>Install app</button>
           <button id="selectDataFolderButton" class="header-select-button" type="button" data-i18n="selectDataFolder" data-i18n-title="selectFolderTooltip" title="Choose the folder that will store your salary records and PDF files" hidden>Select Folder</button>
           <div class="language-switch" aria-label="Jazyk">
             <button id="langSk" class="language-button active" type="button">SK</button>

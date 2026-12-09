@@ -67,6 +67,13 @@ Folder permissions are specific to the browser profile and app origin. If
 permission is revoked or expires, the header shows **Select Folder**
 again and clicking it requests permission for the remembered folder.
 Browser security does not allow a web page to silently obtain access to an
-absolute local path; the initial authorization requires a one-time folder
-selection in the browser dialog. After that selection, the app never asks the
-user to select a folder again.
+absolute local path; the initial authorization requires a folder selection in
+the browser dialog.
+
+On Android Chrome, install the app with **Install app** or the browser menu.
+Installing the app allows Chrome to keep folder permissions active across
+visits more reliably. In the permission prompt, choose **Allow on every visit**
+when it is offered. Browser support and site settings can still revoke access
+when site data is cleared or browser permissions are reset. IndexedDB storage
+is also requested as persistent storage, but this is separate from folder access
+and the browser may decline it.

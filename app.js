@@ -70,6 +70,8 @@ const I18N = {
     pdfLoading: "Spracúvam PDF…", pdfImported: "PDF bolo spracované",
     jsonImported: "JSON bolo načítané", pdfSkipped: "Nezodpovedajúci alebo duplicitný PDF bol vynechaný", importProgress: "Priebeh importu",
     sourceStatus: "{count} mesiacov | {years} rokov",
+    installApp: "Inštalovať aplikáciu",
+    installAppTooltip: "Inštalovať aplikáciu, aby prehliadač mohol zachovať povolenie priečinka medzi návštevami",
     readmeEyebrow: "Dokumentácia projektu",
     readmeTitle: "README",
     readmeLoading: "Načítavam README…",
@@ -127,6 +129,8 @@ const I18N = {
     pdfLoading: "Processing PDF…", pdfImported: "PDF processed",
     jsonImported: "JSON loaded", pdfSkipped: "Unrelated or duplicate PDF skipped", importProgress: "Import progress",
     sourceStatus: "{count} months | {years} years",
+    installApp: "Install app",
+    installAppTooltip: "Install this app so browser permissions can persist across visits",
     readmeEyebrow: "Project documentation",
     readmeTitle: "README",
     readmeLoading: "Loading README…",
@@ -874,6 +878,7 @@ async function selectDataFolder(){
       return;
     }
     state.dataFolderAuthorized=true;
+    await requestPersistentStorage();
     try{
       const count=await syncFolderToCache();
       await refreshData();
@@ -921,6 +926,7 @@ async function selectDataFolder(){
     return;
   }
   state.dataFolderAuthorized=true;
+  await requestPersistentStorage();
 
   await dbPutSetting(FOLDER_SETTING_KEY,{handle,name:state.folderName});
   await getFolderDirectory("records",true);
@@ -1978,6 +1984,47 @@ function initializeHeaderPosition(){
   updatePosition();
 }
 
+let installPromptEvent=null;
+
+async function requestPersistentStorage(){
+  if(!navigator.storage?.persist)return false;
+  try{
+    if(await navigator.storage.persisted())return true;
+    return await navigator.storage.persist();
+  }catch(error){
+    console.warn("Persistent storage could not be requested",error);
+    return false;
+  }
+}
+
+function initializeAppInstall(){
+  const installButton=document.getElementById("installAppButton");
+  if("serviceWorker" in navigator){
+    navigator.serviceWorker.register("./sw.js").catch(error=>{
+      console.warn("Service worker registration failed",error);
+    });
+  }
+  void requestPersistentStorage();
+  window.addEventListener("beforeinstallprompt",event=>{
+    event.preventDefault();
+    installPromptEvent=event;
+    installButton.hidden=false;
+  });
+  installButton.addEventListener("click",async()=>{
+    if(!installPromptEvent)return;
+    await installPromptEvent.prompt();
+    const choice=await installPromptEvent.userChoice;
+    installPromptEvent=null;
+    installButton.hidden=true;
+    if(choice?.outcome==="accepted")await requestPersistentStorage();
+  });
+  window.addEventListener("appinstalled",()=>{
+    installPromptEvent=null;
+    installButton.hidden=true;
+    void requestPersistentStorage();
+  });
+}
+
 async function initializeApp(){
   const startupWatchdog=setTimeout(()=>{
     hideLoading();
@@ -2002,5 +2049,6 @@ async function initializeApp(){
   }
 }
 
+initializeAppInstall();
 initializeHeaderPosition();
 initializeApp();
