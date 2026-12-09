@@ -87,6 +87,15 @@ The **Salary vs. inflation** chart tab compares, for every year with payslips:
 - **Inflation**: the annual average inflation rate for Slovakia (HICP, all items).
 - **Real gross salary growth**: `(1 + nominal) / (1 + inflation) − 1`.
 
+A switch above the chart offers two more views, in euros, of the yearly
+average gross salary:
+
+- **Salary vs. inflation**: your actual salary next to the salary you would
+  earn if it had only kept pace with inflation since your first imported year.
+  When your line is above the dashed one, your salary beat inflation.
+- **Real salary**: your salary converted into prices of the latest year, so the
+  years are directly comparable. A rising line means rising purchasing power.
+
 Below the chart, a summary shows the cumulative change of the average gross
 salary, of prices, and the real change for the whole imported period. Each year
 card in the year list also shows the year's inflation and real gross growth.
