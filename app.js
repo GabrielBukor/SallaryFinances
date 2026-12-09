@@ -53,7 +53,7 @@ const I18N = {
     collapseSidebar: "Zbaliť ľavý panel",
     expandSidebar: "Rozbaliť ľavý panel",
     selectDataFolder: "Vybrať priečinok",
-    selectFolderTooltip: "Vybrať priečinok, ktorý bude ukladať záznamy o mzdách a PDF súbory",
+    selectFolderTooltip: "Vybrať miestny priečinok na uloženie dát klienta: JSON záznamy a PDF kópie. Toto nie je Import — Import iba vyberá zdrojové súbory.",
     syncFolder: "Synchronizovať priečinok",
     folderUnsupported: "Vybratie priečinka nie je podporované týmto prehliadačom.",
     folderPermissionRequired: "Povoľte prístup na čítanie a zápis do už autorizovaného priečinka Data.",
@@ -104,7 +104,7 @@ const I18N = {
     collapseSidebar: "Collapse left panel",
     expandSidebar: "Expand left panel",
     selectDataFolder: "Select Folder",
-    selectFolderTooltip: "Choose the folder that will store your salary records and PDF files",
+    selectFolderTooltip: "Choose the local client data folder that stores JSON records and PDF copies. This is separate from Import, which only selects source PDF or JSON files.",
     syncFolder: "Sync data folder",
     folderUnsupported: "Folder selection is not supported by this browser.",
     folderPermissionRequired: "Allow read/write access to the authorized Data folder.",
@@ -693,7 +693,7 @@ async function updateFolderManifest(records){
     "manifest.json",
     {
       version:1,
-      application:"FIZ-Salary-Dashboard",
+      application:"Salary-Dashboard",
       updated_at:new Date().toISOString(),
       periods
     }
