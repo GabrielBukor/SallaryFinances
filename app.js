@@ -70,6 +70,12 @@ const I18N = {
     pdfLoading: "Spracúvam PDF…", pdfImported: "PDF bolo spracované",
     jsonImported: "JSON bolo načítané", pdfSkipped: "Nezodpovedajúci alebo duplicitný PDF bol vynechaný", importProgress: "Priebeh importu",
     sourceStatus: "{count} mesiacov | {years} rokov",
+    readmeEyebrow: "Dokumentácia projektu",
+    readmeTitle: "README",
+    readmeLoading: "Načítavam README…",
+    readmeError: "README sa nepodarilo načítať.",
+    openReadmeTooltip: "Otvoriť README",
+    closeDialog: "Zavrieť",
   },
   en: {
     brandEyebrow: "Personal finance", brandTitle: "Salary",
@@ -121,6 +127,12 @@ const I18N = {
     pdfLoading: "Processing PDF…", pdfImported: "PDF processed",
     jsonImported: "JSON loaded", pdfSkipped: "Unrelated or duplicate PDF skipped", importProgress: "Import progress",
     sourceStatus: "{count} months | {years} years",
+    readmeEyebrow: "Project documentation",
+    readmeTitle: "README",
+    readmeLoading: "Loading README…",
+    readmeError: "The README could not be loaded.",
+    openReadmeTooltip: "Open README",
+    closeDialog: "Close",
   }
 };
 
@@ -1538,6 +1550,133 @@ async function openFolderPdf(record){
   }
 }
 
+function markdownInline(value){
+  let html=escapeHtml(value);
+  html=html.replace(/`([^`]+)`/g,"<code>$1</code>");
+  html=html.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,(match,label,url)=>{
+    const safeUrl=/^(https?:\/\/|mailto:|#|\.\/|\/)/i.test(url)||!/^[a-z][a-z0-9+.-]*:/i.test(url);
+    if(!safeUrl)return label;
+    const external=/^https?:\/\//i.test(url);
+    return `<a href="${escapeHtml(url)}"${external?' target="_blank" rel="noopener noreferrer"':""}>${label}</a>`;
+  });
+  html=html.replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>");
+  html=html.replace(/(^|[^*])\*([^*]+)\*/g,"$1<em>$2</em>");
+  return html;
+}
+
+function markdownToHtml(markdown){
+  const lines=String(markdown).replace(/\r/g,"").split("\n");
+  let html="";
+  let listType=null;
+  let paragraph=[];
+
+  const closeList=()=>{
+    if(listType)html+=`</${listType}>`;
+    listType=null;
+  };
+  const flushParagraph=()=>{
+    if(!paragraph.length)return;
+    html+=`<p>${paragraph.map(markdownInline).join(" ")}</p>`;
+    paragraph=[];
+  };
+
+  for(let index=0;index<lines.length;index+=1){
+    const line=lines[index];
+    if(/^```/.test(line.trim())){
+      flushParagraph();
+      closeList();
+      const code=[];
+      index+=1;
+      while(index<lines.length&&!/^```/.test(lines[index].trim())){
+        code.push(lines[index]);
+        index+=1;
+      }
+      html+=`<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`;
+      continue;
+    }
+
+    if(!line.trim()){
+      flushParagraph();
+      closeList();
+      continue;
+    }
+
+    const heading=line.match(/^(#{1,3})\s+(.+)$/);
+    if(heading){
+      flushParagraph();
+      closeList();
+      const level=heading[1].length;
+      html+=`<h${level}>${markdownInline(heading[2])}</h${level}>`;
+      continue;
+    }
+
+    if(/^(-{3,}|\*{3,})$/.test(line.trim())){
+      flushParagraph();
+      closeList();
+      html+="<hr>";
+      continue;
+    }
+
+    if(/^>\s?/.test(line)){
+      flushParagraph();
+      closeList();
+      html+=`<blockquote>${markdownInline(line.replace(/^>\s?/,""))}</blockquote>`;
+      continue;
+    }
+
+    const unordered=line.match(/^[-*]\s+(.+)$/);
+    if(unordered){
+      flushParagraph();
+      if(listType!=="ul"){
+        closeList();
+        listType="ul";
+        html+="<ul>";
+      }
+      html+=`<li>${markdownInline(unordered[1])}</li>`;
+      continue;
+    }
+
+    const ordered=line.match(/^\d+[.)]\s+(.+)$/);
+    if(ordered){
+      flushParagraph();
+      if(listType!=="ol"){
+        closeList();
+        listType="ol";
+        html+="<ol>";
+      }
+      html+=`<li>${markdownInline(ordered[1])}</li>`;
+      continue;
+    }
+
+    flushParagraph();
+    closeList();
+    paragraph=[line.trim()];
+  }
+
+  flushParagraph();
+  closeList();
+  return html;
+}
+
+async function openReadmeDialog(){
+  const dialog=document.getElementById("readmeDialog");
+  const content=document.getElementById("readmeDialogContent");
+  content.innerHTML=`<div class="readme-loading">${escapeHtml(t("readmeLoading"))}</div>`;
+  if(!dialog.open){
+    if(typeof dialog.showModal==="function")dialog.showModal();
+    else dialog.setAttribute("open","");
+  }
+
+  try{
+    const response=await fetch("./README.md",{cache:"no-store"});
+    if(!response.ok)throw new Error(`${response.status} ${response.statusText}`.trim());
+    const markdown=await response.text();
+    content.innerHTML=markdownToHtml(markdown);
+  }catch(error){
+    content.innerHTML=`<div class="readme-error">${escapeHtml(t("readmeError"))}<br><small>${escapeHtml(error?.message||error)}</small></div>`;
+  }
+}
+
 function openMonthDialog(record){
   const dialog=document.getElementById("monthDialog");
   document.getElementById("dialogTitle").textContent=monthLabel(record);
@@ -1790,6 +1929,9 @@ document.getElementById("collapseAllButton").addEventListener("click",event=>{
 });
 document.getElementById("dialogClose").addEventListener("click",()=>document.getElementById("monthDialog").close());
 document.getElementById("monthDialog").addEventListener("click",event=>{if(event.target===event.currentTarget)event.currentTarget.close();});
+document.getElementById("brandButton").addEventListener("click",openReadmeDialog);
+document.getElementById("readmeDialogClose").addEventListener("click",()=>document.getElementById("readmeDialog").close());
+document.getElementById("readmeDialog").addEventListener("click",event=>{if(event.target===event.currentTarget)event.currentTarget.close();});
 
 const pdfInput=document.getElementById("importPdfInput");
 document.getElementById("importPdfButton").addEventListener("click",()=>pdfInput.click());

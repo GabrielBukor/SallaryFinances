@@ -26,13 +26,13 @@
       </svg>
     </button>
     <aside class="sidebar">
-      <div class="brand">
+      <button id="brandButton" class="brand brand-button" type="button" aria-haspopup="dialog" data-i18n-title="openReadmeTooltip" title="Open README">
         <div class="brand-mark">M</div>
         <div>
           <p class="eyebrow" data-i18n="brandEyebrow">Osobné financie</p>
           <h1 data-i18n="brandTitle">Mzdy</h1>
         </div>
-      </div>
+      </button>
 
       <section class="sidebar-section">
         <div class="sidebar-heading">
@@ -164,6 +164,17 @@
       <button id="dialogClose" class="icon-button" type="button" aria-label="Zavrieť">&times;</button>
     </div>
     <div id="dialogContent" class="dialog-content"></div>
+  </dialog>
+
+  <dialog id="readmeDialog" class="readme-dialog">
+    <div class="dialog-header">
+      <div>
+        <p id="readmeEyebrow" class="eyebrow" data-i18n="readmeEyebrow">Dokumentácia projektu</p>
+        <h3 id="readmeTitle" data-i18n="readmeTitle">README</h3>
+      </div>
+      <button id="readmeDialogClose" class="icon-button" type="button" aria-label="Zavrieť" data-i18n-aria-label="closeDialog">&times;</button>
+    </div>
+    <div id="readmeDialogContent" class="dialog-content readme-content" aria-live="polite"></div>
   </dialog>
 
   <script>
