@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mzdy – browser dashboard</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="loadingOverlay" class="loading-overlay" role="status" aria-live="polite" aria-label="Loading" hidden>
+    <div class="loading-content">
+      <div class="loading-spinner" aria-hidden="true"></div>
+      <strong id="loadingText" data-i18n="loading">Loading</strong>
+      <div id="loadingProgressWrap" class="loading-progress-wrap" hidden>
+        <div class="loading-progress-track" role="progressbar" aria-label="Import progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="loadingProgressBar" class="loading-progress-bar"></div>
+        </div>
+        <strong id="loadingPercent" class="loading-percent">0%</strong>
+      </div>
+    </div>
+  </div>
+  <div class="app-shell">
+    <button id="sidebarToggleButton" class="sidebar-toggle" type="button" aria-expanded="true" aria-label="Collapse left panel" title="Collapse left panel">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="m15 18-6-6 6-6" />
+      </svg>
+    </button>
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">M</div>
+        <div>
+          <p class="eyebrow" data-i18n="brandEyebrow">Osobné financie</p>
+          <h1 data-i18n="brandTitle">Mzdy</h1>
+        </div>
+      </div>
+
+      <section class="sidebar-section">
+        <div class="sidebar-heading">
+          <span data-i18n="seriesTitle">Graf – série</span>
+          <button id="toggleAllSeries" class="text-button" type="button" data-i18n="selectAll">Vybrať všetko</button>
+        </div>
+        <div id="seriesControls" class="series-controls"></div>
+      </section>
+
+      <section class="sidebar-section sidebar-actions">
+      </section>
+
+      <section class="sidebar-section sidebar-source">
+        <p class="source-label" data-i18n="storageLabel">Lokálne úložisko</p>
+        <p id="sourceStatus" class="source-status">IndexedDB</p>
+      </section>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="header-import">
+            <button id="importMenuButton" class="header-import-button" type="button" aria-haspopup="menu" aria-expanded="false" data-i18n="importData" data-i18n-title="importTooltip" title="Import a PDF payslip or a JSON data file">Importovať</button>
+            <div id="importMenu" class="import-menu" role="menu" hidden>
+              <button id="importPdfButton" type="button" role="menuitem" data-i18n="importPdf">Importovať PDF</button>
+              <button id="importJsonButton" type="button" role="menuitem" data-i18n="importJson">Importovať JSON</button>
+            </div>
+          </div>
+          <button id="syncFolderButton" class="header-sync-button" type="button" aria-label="Synchronize Data folder" data-i18n-aria-label="syncTooltip" data-i18n-title="syncTooltip" title="Read the selected Data folder and update the browser cache">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M20 11a8.1 8.1 0 0 0-14.7-4.7L3 9" />
+              <path d="M3 4v5h5" />
+              <path d="M4 13a8.1 8.1 0 0 0 14.7 4.7L21 15" />
+              <path d="M21 20v-5h-5" />
+            </svg>
+          </button>
+          <div>
+            <p class="eyebrow" data-i18n="payslipEyebrow">Výplatné pásky</p>
+            <h2 data-i18n="pageTitle">Prehľad miezd a odmien</h2>
+          </div>
+        </div>
+        <input id="importPdfInput" type="file" accept=".pdf,application/pdf" multiple hidden>
+        <input id="importJsonInput" type="file" accept=".json,application/json" multiple hidden>
+        <div class="topbar-controls">
+          <button id="selectDataFolderButton" class="header-select-button" type="button" data-i18n="selectDataFolder" data-i18n-title="selectFolderTooltip" title="Choose the folder that will store your salary records and PDF files" hidden>Select Folder</button>
+          <div class="language-switch" aria-label="Jazyk">
+            <button id="langSk" class="language-button active" type="button">SK</button>
+            <button id="langEn" class="language-button" type="button">EN</button>
+          </div>
+          <label class="select-control">
+            <span data-i18n="period">Obdobie</span>
+            <select id="rangeSelect">
+              <option value="all" data-i18n="rangeAll">Všetky záznamy</option>
+              <option value="latest12" data-i18n="range12">Posledných 12 mesiacov</option>
+              <option value="latest36" data-i18n="range36">Posledných 36 mesiacov</option>
+            </select>
+          </label>
+        </div>
+      </header>
+
+      <div id="importStatus" class="import-status" role="status" aria-live="polite" hidden></div>
+
+      <section class="kpi-grid" aria-label="Kľúčové ukazovatele">
+        <article class="kpi-card accent-blue">
+          <p data-i18n="latestMonth">Najnovší mesiac</p>
+          <strong id="kpiLatest">-</strong>
+          <span id="kpiLatestDate">-</span>
+        </article>
+        <article class="kpi-card accent-green">
+          <p data-i18n="grossSalary">Hrubá mzda</p>
+          <strong id="kpiGross">-</strong>
+          <span id="kpiGrossChange">-</span>
+        </article>
+        <article class="kpi-card accent-violet">
+          <p data-i18n="cleanSalary">Čistá mzda</p>
+          <strong id="kpiNet">-</strong>
+          <span data-i18n="cleanSalaryNote">Pred MIP, stravným a DDS</span>
+        </article>
+        <article class="kpi-card accent-orange">
+          <p data-i18n="transfer">Fin. prevod</p>
+          <strong id="kpiTransfer">-</strong>
+          <span id="kpiTransferYear">-</span>
+        </article>
+        <article class="kpi-card accent-cyan">
+          <p data-i18n="leaveBalance">Zostatok dovolenky</p>
+          <strong id="kpiLeaveBalance">-</strong>
+          <span id="kpiLeaveBalanceDate">-</span>
+        </article>
+      </section>
+
+      <section class="chart-card">
+        <div class="chart-header">
+          <div>
+            <p class="eyebrow" data-i18n="charts">Grafy</p>
+            <h3 id="chartTitle" data-i18n="monthlyTrend">Mesačný vývoj</h3>
+          </div>
+          <div class="chart-mode-tabs" role="tablist">
+            <button class="mode-button active" type="button" data-mode="trend" data-i18n="trend">Trend</button>
+            <button class="mode-button" type="button" data-mode="annual" data-i18n="annualAverage">Ročné priemery</button>
+            <button class="mode-button" type="button" data-mode="yearly-sums" data-i18n="yearlySums">Ročné súčty</button>
+          </div>
+        </div>
+        <div id="chartLegend" class="chart-legend"></div>
+        <div id="chartWrap" class="chart-wrap">
+          <svg id="salaryChart" role="img" aria-label="Graf miezd"></svg>
+          <div id="chartTooltip" class="chart-tooltip" hidden></div>
+        </div>
+      </section>
+
+      <section class="years-section">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow" data-i18n="monthlyDetails">Mesačné podrobnosti</p>
+            <h3 data-i18n="yearBreakdown">Rozbalenie podľa rokov</h3>
+          </div>
+          <button id="collapseAllButton" class="text-button" type="button" data-i18n="collapseAll">Zbaliť všetko</button>
+        </div>
+        <div id="yearList" class="year-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="monthDialog" class="month-dialog">
+    <div class="dialog-header">
+      <div>
+        <p id="dialogEyebrow" class="eyebrow" data-i18n="monthDetails">Podrobnosti mesiaca</p>
+        <h3 id="dialogTitle">-</h3>
+      </div>
+      <button id="dialogClose" class="icon-button" type="button" aria-label="Zavrieť">&times;</button>
+    </div>
+    <div id="dialogContent" class="dialog-content"></div>
+  </dialog>
+
+  <script>
+    (function(){
+      window.__fizStartupWatchdog=setTimeout(function(){
+        const overlay=document.getElementById("loadingOverlay");
+        if(!overlay || overlay.hidden)return;
+        overlay.hidden=true;
+        document.body.removeAttribute("aria-busy");
+        const status=document.getElementById("importStatus");
+        if(status){
+          status.hidden=false;
+          status.className="import-status error";
+          status.textContent=location.protocol==="file:"
+            ? "Startup timed out on file://. Open the app through localhost, an HTTP static host, or an accessible HTTPS origin."
+            : "Startup timed out. Reload the page or use a static HTTP/HTTPS host.";
+        }
+      },12000);
+    })();
+  </script>
+  <script src="./app.js" defer></script>
+</body>
+</html>

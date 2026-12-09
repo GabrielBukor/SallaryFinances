@@ -1,0 +1,1853 @@
+const DB_NAME = "salary-browser-client";
+const DB_STORE = "payslips";
+const SETTINGS_STORE = "settings";
+const FOLDER_SETTING_KEY = "data-folder";
+const DATA_FOLDER_NAME = "Data";
+const DATA_FOLDER_PICKER_ID = "fiz-salary-data-folder";
+const CHART_TAB_ORDER_KEY = "salary-chart-tab-order";
+const CHART_MODE_KEY = "salary-chart-mode";
+const CHART_VISIBLE_SERIES_KEY = "salary-chart-visible-series";
+const DEFAULT_SALARY_SERIES = [
+  "salary.total_cost_celkova_cena_prace",
+  "salary.gross_hruba_mzda",
+  "salary.net_payment_to_account",
+  "salary.net_cista_mzda_before_cuts"
+];
+const SIDEBAR_COLLAPSED_KEY = "salary-sidebar-collapsed";
+const FALLBACK_PAYSLIPS_KEY = "salary-browser-client-payslips-fallback";
+const FALLBACK_SETTINGS_KEY = "salary-browser-client-settings-fallback";
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const colors = ["#4f7cff", "#20a779", "#805ad5", "#ed8a3a", "#d94f70", "#39a6b7", "#7a9e4a"];
+
+const I18N = {
+  sk: {
+    brandEyebrow: "Osobné financie", brandTitle: "Mzdy",
+    seriesTitle: "Graf – série", selectAll: "Vybrať všetko", clearAll: "Zrušiť všetko",
+    storageLabel: "Lokálne úložisko", importData: "Importovať", importPdf: "Importovať PDF", importJson: "Importovať JSON",
+    payslipEyebrow: "Výplatné pásky", pageTitle: "Prehľad miezd a odmien",
+    period: "Obdobie", rangeAll: "Všetky záznamy", range12: "Posledných 12 mesiacov",
+    range36: "Posledných 36 mesiacov", latestMonth: "Najnovší mesiac", grossSalary: "Hrubá mzda",
+    cleanSalary: "Čistá mzda", cleanSalaryNote: "Pred MIP, stravným a DDS", transfer: "Fin. prevod",
+    leaveBalance: "Zostatok dovolenky", charts: "Grafy", monthlyTrend: "Mesačný vývoj",
+    trend: "Trend", annualAverage: "Ročné priemery", salaryComponents: "Zložky mzdy", deductions: "Odpočty", yearlySums: "Ročné súčty",
+    rearrangeChartTabs: "Presuňte kartu myšou alebo použite Alt + šípka",
+    monthlyDetails: "Mesačné podrobnosti", yearBreakdown: "Rozbalenie podľa rokov",
+    collapseAll: "Zbaliť všetko", expandAll: "Rozbaliť všetko", monthDetails: "Podrobnosti mesiaca",
+    openPdf: "Otvoriť pôvodný PDF", noPdf: "Pre tento záznam nie je dostupný pôvodný PDF.",
+    salarySection: "Mzdy", componentsSection: "Zložky", deductionsSection: "Odpočty",
+    leaveSection: "Dovolenka", employeeSection: "Zamestnanec", rawLabels: "Rozpoznané textové riadky",
+    originalJson: "Pôvodný JSON záznam", noEntry: "Žiadny záznam", month: "Mesiac",
+    availableMonths: "dostupných mesiacov", averageGrossYear: "Priemer hrubej mzdy",
+    grossYearSum: "Súčet hrubej mzdy", transferYearSum: "Súčet prevodov",
+    leaveBalanceColumn: "Zostatok dovolenky",
+    monthFormatHistorical: "Historický záznam",
+    monthFormatNew: "Nový formát",
+    monthFormatOld: "Starý formát",
+    loading: "Načítavam",
+    startupError: "Aplikácia sa nepodarila spustiť",
+    startupTimeout: "Spustenie aplikácie prekročilo časový limit",
+    fileOriginWarning: "Súborový režim file:// je limitovaný v Chrome. Pre zdieľanie projektu odporúčame spustiť ho cez localhost alebo HTTP/HTTPS static server.",
+    importTooltip: "Importovať výplatnú pásku PDF alebo dátový súbor JSON",
+    syncTooltip: "Prečítať vybraný priečinok Data a aktualizovať lokálnu cache",
+    collapseSidebar: "Zbaliť ľavý panel",
+    expandSidebar: "Rozbaliť ľavý panel",
+    selectDataFolder: "Vybrať priečinok",
+    selectFolderTooltip: "Vybrať priečinok, ktorý bude ukladať záznamy o mzdách a PDF súbory",
+    syncFolder: "Synchronizovať priečinok",
+    folderUnsupported: "Vybratie priečinka nie je podporované týmto prehliadačom.",
+    folderPermissionRequired: "Povoľte prístup na čítanie a zápis do už autorizovaného priečinka Data.",
+    folderSelectionCanceled: "Výber priečinka Data bol zrušený.",
+    folderSecurityError: "Prehliadač zablokoval prístup k priečinku. Otvorte aplikáciu cez bezpečný localhost alebo HTTPS.",
+    folderHttpRequired: "Pre zápis do Data otvorte aplikáciu cez localhost alebo HTTPS.",
+    folderChosen: "Data priečinok je pripravený",
+    folderSynced: "Dátový priečinok bol synchronizovaný",
+    folderDataStatus: "Data: nie je povolený zápis",
+    folderWriteOk: "Uložené v dátovom priečinku",
+    folderWriteError: "Dátový priečinok sa nepodarilo aktualizovať",
+    folderEmpty: "Vybraný priečinok je prázdny",
+    folderName: "Priečinok",
+    pdfLoading: "Spracúvam PDF…", pdfImported: "PDF bolo spracované",
+    jsonImported: "JSON bolo načítané", pdfSkipped: "Nezodpovedajúci alebo duplicitný PDF bol vynechaný", importProgress: "Priebeh importu",
+    sourceStatus: "{count} mesiacov | {years} rokov",
+  },
+  en: {
+    brandEyebrow: "Personal finance", brandTitle: "Salary",
+    seriesTitle: "Chart series", selectAll: "Select all", clearAll: "Clear all",
+    storageLabel: "Local storage", importData: "Import", importPdf: "Import PDF", importJson: "Import JSON",
+    payslipEyebrow: "Payslips", pageTitle: "Salary and rewards overview",
+    period: "Period", rangeAll: "All records", range12: "Latest 12 months",
+    range36: "Latest 36 months", latestMonth: "Latest month", grossSalary: "Gross salary",
+    cleanSalary: "Net salary", cleanSalaryNote: "Before MIP, meal allowance and pension deductions",
+    transfer: "Bank transfer", leaveBalance: "Leave balance", charts: "Charts",
+    monthlyTrend: "Monthly trend", trend: "Trend", annualAverage: "Annual averages",
+    salaryComponents: "Salary components", deductions: "Deductions", yearlySums: "Yearly sums",
+    rearrangeChartTabs: "Drag to rearrange or use Alt + arrow key",
+    monthlyDetails: "Monthly details", yearBreakdown: "Expand by year",
+    collapseAll: "Collapse all", expandAll: "Expand all", monthDetails: "Month details",
+    openPdf: "Open original PDF", noPdf: "No original PDF is available for this record.",
+    salarySection: "Salaries", componentsSection: "Components", deductionsSection: "Deductions",
+    leaveSection: "Leave", employeeSection: "Employee", rawLabels: "Recognized PDF labels",
+    originalJson: "Original JSON record", noEntry: "No record", month: "Month",
+    availableMonths: "available months", averageGrossYear: "Average gross salary",
+    grossYearSum: "Gross salary sum", transferYearSum: "Transfer sum",
+    leaveBalanceColumn: "Leave balance",
+    monthFormatHistorical: "Historical record",
+    monthFormatNew: "New format",
+    monthFormatOld: "Old format",
+    loading: "Loading",
+    startupError: "The app failed to start",
+    startupTimeout: "App startup timed out",
+    fileOriginWarning: "Chrome limits file:// mode. For sharing, run the app through localhost or an HTTP/HTTPS static server.",
+    importTooltip: "Import a PDF payslip or a JSON data file",
+    syncTooltip: "Read the selected Data folder and update the browser cache",
+    collapseSidebar: "Collapse left panel",
+    expandSidebar: "Expand left panel",
+    selectDataFolder: "Select Folder",
+    selectFolderTooltip: "Choose the folder that will store your salary records and PDF files",
+    syncFolder: "Sync data folder",
+    folderUnsupported: "Folder selection is not supported by this browser.",
+    folderPermissionRequired: "Allow read/write access to the authorized Data folder.",
+    folderSelectionCanceled: "The Data folder selection was canceled.",
+    folderSecurityError: "The browser blocked folder access. Open the app through secure localhost or HTTPS.",
+    folderHttpRequired: "To write to Data, open the app through localhost or HTTPS.",
+    folderChosen: "Data folder is ready",
+    folderSynced: "Data folder synchronized",
+    folderDataStatus: "Data: write access not allowed",
+    folderWriteOk: "Saved in the data folder",
+    folderWriteError: "The data folder could not be updated",
+    folderEmpty: "The selected folder is empty",
+    folderName: "Folder",
+    pdfLoading: "Processing PDF…", pdfImported: "PDF processed",
+    jsonImported: "JSON loaded", pdfSkipped: "Unrelated or duplicate PDF skipped", importProgress: "Import progress",
+    sourceStatus: "{count} months | {years} years",
+  }
+};
+
+const FIELD_LABELS = {
+  sk: {
+    "salary.gross_hruba_mzda":"Hrubá mzda","salary.net_cista_mzda_before_cuts":"Čistá mzda",
+    "salary.net_payment_to_account":"Fin. prevod","salary.total_cost_celkova_cena_prace":"Celková cena",
+    "components.project_premium":"Proj. prémia","components.bonus":"Bonusy","components.overtime":"Nadčasy",
+    "components.christmas_reward":"Vianočná odmena","components.other_reward":"Iná odmena",
+    "deductions.mip_shares":"MIP","deductions.canteen_meal_allowance":"Stravné",
+    "deductions.dds_employee":"DDS zamestnanec","deductions.dds_employer":"DDS zamestnávateľ",
+    "leave.remaining_days":"Zostávajúca dovolenka","leave.entitlement_days":"Nárok dovolenky",
+    "leave.used_days":"Čerpaná dovolenka","leave.carried_over_days":"Dovolenka z minulého roku",
+    "leave.adjustment_days":"Dodatočné dni","leave.reduced_days":"Krátky zostatok",
+    "leave.total_remaining_days":"Celkový zostatok"
+  },
+  en: {
+    "salary.gross_hruba_mzda":"Gross salary","salary.net_cista_mzda_before_cuts":"Net salary",
+    "salary.net_payment_to_account":"Bank transfer","salary.total_cost_celkova_cena_prace":"Total labor cost",
+    "components.project_premium":"Project premium","components.bonus":"Bonus","components.overtime":"Overtime",
+    "components.christmas_reward":"Christmas reward","components.other_reward":"Other reward",
+    "deductions.mip_shares":"MIP","deductions.canteen_meal_allowance":"Meal allowance",
+    "deductions.dds_employee":"Employee pension","deductions.dds_employer":"Employer pension",
+    "leave.remaining_days":"Leave balance","leave.entitlement_days":"Leave entitlement",
+    "leave.used_days":"Used leave","leave.carried_over_days":"Carried-over leave",
+    "leave.adjustment_days":"Leave adjustment","leave.reduced_days":"Reduced leave",
+    "leave.total_remaining_days":"Total leave balance"
+  }
+};
+
+const monthNames = {
+  sk:["Január","Február","Marec","Apríl","Máj","Jún","Júl","August","September","Október","November","December"],
+  en:["January","February","March","April","May","June","July","August","September","October","November","December"]
+};
+
+const state = {
+  language: localStorage.getItem("salary-client-language") === "en" ? "en" : "sk",
+  records: [],
+  series: [],
+  folderHandle: null,
+  folderName: DATA_FOLDER_NAME,
+  dataFolderAuthorized: false,
+  chartTabOrder: loadChartTabOrder(),
+  selectedSeries: loadVisibleSeries() || new Set(),
+  mode:getStoredChartMode(),
+  range:"all"
+};
+
+function getStoredChartMode(){
+  const mode=localStorage.getItem(CHART_MODE_KEY);
+  return ["trend","annual","yearly-sums"].includes(mode)?mode:"trend";
+}
+
+function loadChartTabOrder(){
+  const defaultOrder=["trend","annual","yearly-sums"];
+  try{
+    const stored=JSON.parse(localStorage.getItem(CHART_TAB_ORDER_KEY)||"[]");
+    if(!Array.isArray(stored))return defaultOrder;
+    const valid=stored.filter((mode,index,all)=>defaultOrder.includes(mode)&&all.indexOf(mode)===index);
+    return [...valid,...defaultOrder.filter(mode=>!valid.includes(mode))];
+  }catch(error){
+    return defaultOrder;
+  }
+}
+
+function saveChartTabOrder(){
+  localStorage.setItem(CHART_TAB_ORDER_KEY,JSON.stringify(state.chartTabOrder));
+}
+
+function loadVisibleSeries(){
+  try{
+    const stored=JSON.parse(localStorage.getItem(CHART_VISIBLE_SERIES_KEY)||"null");
+    return Array.isArray(stored)?new Set(stored):null;
+  }catch(error){
+    return null;
+  }
+}
+
+function saveVisibleSeries(){
+  localStorage.setItem(CHART_VISIBLE_SERIES_KEY,JSON.stringify([...state.selectedSeries]));
+}
+
+function setChartMode(mode){
+  if(!["trend","annual","yearly-sums"].includes(mode))return;
+  state.mode=mode;
+  localStorage.setItem(CHART_MODE_KEY,mode);
+  renderChartTabs();
+  renderChart();
+}
+
+let chartDraggedMode=null;
+
+function renderChartTabs(){
+  const container=document.querySelector(".chart-mode-tabs");
+  if(!container)return;
+  container.innerHTML="";
+  const meta={
+    trend:{i18n:"trend"},
+    annual:{i18n:"annualAverage"},
+    "yearly-sums":{i18n:"yearlySums"}
+  };
+  for(const mode of state.chartTabOrder){
+    const tabMeta=meta[mode];
+    if(!tabMeta)continue;
+    const button=document.createElement("button");
+    button.type="button";
+    button.className=`mode-button${state.mode===mode?" active":""}`;
+    button.dataset.mode=mode;
+    button.draggable=true;
+    button.title=t("rearrangeChartTabs");
+    button.setAttribute("aria-selected",state.mode===mode?"true":"false");
+    button.setAttribute("role","tab");
+    button.textContent=t(tabMeta.i18n);
+    button.addEventListener("click",()=>{
+      setChartMode(mode);
+    });
+    button.addEventListener("dragstart",event=>{
+      chartDraggedMode=mode;
+      button.classList.add("dragging");
+      if(event.dataTransfer){
+        event.dataTransfer.effectAllowed="move";
+        event.dataTransfer.setData("text/plain",mode);
+      }
+    });
+    button.addEventListener("dragover",event=>{
+      event.preventDefault();
+      if(event.dataTransfer)event.dataTransfer.dropEffect="move";
+      button.classList.add("drag-over");
+    });
+    button.addEventListener("dragleave",()=>{
+      button.classList.remove("drag-over");
+    });
+    button.addEventListener("drop",event=>{
+      event.preventDefault();
+      const sourceMode=chartDraggedMode||event.dataTransfer?.getData("text/plain");
+      button.classList.remove("drag-over");
+      if(!sourceMode||sourceMode===mode)return;
+      const order=[...state.chartTabOrder];
+      const sourceIndex=order.indexOf(sourceMode);
+      const targetIndex=order.indexOf(mode);
+      if(sourceIndex<0||targetIndex<0)return;
+      order.splice(sourceIndex,1);
+      order.splice(targetIndex,0,sourceMode);
+      state.chartTabOrder=order;
+      saveChartTabOrder();
+      chartDraggedMode=null;
+      renderChartTabs();
+    });
+    button.addEventListener("dragend",()=>{
+      chartDraggedMode=null;
+      container.querySelectorAll(".mode-button").forEach(tab=>tab.classList.remove("dragging","drag-over"));
+    });
+    button.addEventListener("keydown",event=>{
+      if(!event.altKey||(event.key!=="ArrowLeft"&&event.key!=="ArrowRight"))return;
+      event.preventDefault();
+      const order=[...state.chartTabOrder];
+      const sourceIndex=order.indexOf(mode);
+      const targetIndex=event.key==="ArrowLeft"?sourceIndex-1:sourceIndex+1;
+      if(targetIndex<0||targetIndex>=order.length)return;
+      order.splice(sourceIndex,1);
+      order.splice(targetIndex,0,mode);
+      state.chartTabOrder=order;
+      saveChartTabOrder();
+      renderChartTabs();
+      container.querySelector(`[data-mode="${mode}"]`)?.focus();
+    });
+    container.appendChild(button);
+  }
+}
+
+let loadingOperationCount=0;
+
+function setLoadingProgress(completed,total){
+  const wrap=document.getElementById("loadingProgressWrap");
+  const bar=document.getElementById("loadingProgressBar");
+  const text=document.getElementById("loadingPercent");
+  const track=document.querySelector(".loading-progress-track");
+  if(!wrap||!bar||!text)return;
+  if(track)track.setAttribute("aria-label",t("importProgress"));
+  const safeTotal=Math.max(1,Number(total)||1);
+  const safeCompleted=Math.max(0,Math.min(safeTotal,Number(completed)||0));
+  const percent=Math.round(safeCompleted/safeTotal*100);
+  wrap.hidden=false;
+  bar.style.width=`${percent}%`;
+  text.textContent=`${percent}%`;
+  if(track)track.setAttribute("aria-valuenow",String(percent));
+}
+
+function clearLoadingProgress(){
+  const wrap=document.getElementById("loadingProgressWrap");
+  const bar=document.getElementById("loadingProgressBar");
+  const text=document.getElementById("loadingPercent");
+  if(wrap)wrap.hidden=true;
+  if(bar)bar.style.width="0";
+  if(text)text.textContent="0%";
+}
+
+function applySidebarCollapsedState(){
+  const shell=document.querySelector(".app-shell");
+  const button=document.getElementById("sidebarToggleButton");
+  if(!shell||!button)return;
+  const collapsed=localStorage.getItem(SIDEBAR_COLLAPSED_KEY)==="true";
+  shell.classList.toggle("sidebar-collapsed",collapsed);
+  button.setAttribute("aria-expanded",collapsed?"false":"true");
+  button.setAttribute("aria-label",collapsed?t("expandSidebar"):t("collapseSidebar"));
+  button.title=collapsed?t("expandSidebar"):t("collapseSidebar");
+}
+
+function toggleSidebar(){
+  const shell=document.querySelector(".app-shell");
+  const button=document.getElementById("sidebarToggleButton");
+  if(!shell||!button)return;
+  const collapsed=!shell.classList.contains("sidebar-collapsed");
+  localStorage.setItem(SIDEBAR_COLLAPSED_KEY,collapsed?"true":"false");
+  applySidebarCollapsedState();
+}
+
+function showLoading(text){
+  loadingOperationCount+=1;
+  const overlay=document.getElementById("loadingOverlay");
+  const loadingText=document.getElementById("loadingText");
+  if(loadingText)loadingText.textContent=text||t("loading");
+  if(overlay)overlay.hidden=false;
+  document.body.setAttribute("aria-busy","true");
+}
+
+function hideLoading(){
+  loadingOperationCount=Math.max(0,loadingOperationCount-1);
+  if(loadingOperationCount===0){
+    if(window.__fizStartupWatchdog){
+      clearTimeout(window.__fizStartupWatchdog);
+      window.__fizStartupWatchdog=null;
+    }
+    const overlay=document.getElementById("loadingOverlay");
+    clearLoadingProgress();
+    if(overlay)overlay.hidden=true;
+    document.body.removeAttribute("aria-busy");
+  }
+}
+
+async function withLoading(text,operation){
+  showLoading(text);
+  try{
+    await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
+    return await operation();
+  }finally{
+    hideLoading();
+  }
+}
+
+function t(key){ return I18N[state.language][key] || I18N.sk[key] || key; }
+function fieldLabel(key){ return FIELD_LABELS[state.language][key] || key.split(".").pop(); }
+function euro(value){ return typeof value === "number" && Number.isFinite(value) ? new Intl.NumberFormat(state.language==="en"?"en-IE":"sk-SK",{style:"currency",currency:"EUR",maximumFractionDigits:2}).format(value) : "-"; }
+function days(value){ return typeof value==="number" && Number.isFinite(value) ? `${new Intl.NumberFormat(state.language==="en"?"en-IE":"sk-SK",{maximumFractionDigits:2}).format(value)} d` : "-"; }
+function escapeHtml(value){ return String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;"); }
+function getValue(record,key){ let value=record; for(const part of key.split(".")){ if(value==null || !(part in value)) return null; value=value[part]; } return typeof value==="number"&&Number.isFinite(value)?value:null; }
+function sortRecords(records){ return [...records].sort((a,b)=>(a.period?.year||0)-(b.period?.year||0)||(a.period?.month||0)-(b.period?.month||0)); }
+function monthLabel(record){ const m=record.period?.month||0; const y=record.period?.year||""; return `${monthNames[state.language][m-1]||""} ${y}`.trim(); }
+
+function openDb(){
+  return new Promise((resolve,reject)=>{
+    if(typeof indexedDB==="undefined"){
+      reject(new Error("IndexedDB is unavailable"));
+      return;
+    }
+    let settled=false;
+    let request;
+    const timeout=setTimeout(()=>{
+      if(settled)return;
+      settled=true;
+      reject(new Error("IndexedDB startup timed out"));
+    },5000);
+    try{
+      request=indexedDB.open(DB_NAME,2);
+    }catch(error){
+      clearTimeout(timeout);
+      settled=true;
+      reject(error);
+      return;
+    }
+    request.onupgradeneeded=()=>{
+      const db=request.result;
+      if(!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE,{keyPath:"id"});
+      if(!db.objectStoreNames.contains(SETTINGS_STORE)) db.createObjectStore(SETTINGS_STORE,{keyPath:"key"});
+    };
+    request.onsuccess=()=>{
+      clearTimeout(timeout);
+      if(settled){
+        request.result?.close();
+        return;
+      }
+      settled=true;
+      const db=request.result;
+      db.onversionchange=()=>db.close();
+      resolve(db);
+    };
+    request.onerror=()=>{
+      clearTimeout(timeout);
+      if(settled)return;
+      settled=true;
+      reject(request.error||new Error("IndexedDB open failed"));
+    };
+    request.onblocked=()=>{
+      clearTimeout(timeout);
+      if(settled)return;
+      settled=true;
+      reject(new Error("IndexedDB is blocked by another tab"));
+    };
+  });
+}
+const fallbackPayslips=new Map();
+let fallbackPayslipsLoaded=false;
+
+function readFallbackJson(key,fallback){
+  try{
+    const value=localStorage.getItem(key);
+    return value ? JSON.parse(value) : fallback;
+  }catch(error){
+    return fallback;
+  }
+}
+
+function writeFallbackJson(key,value){
+  try{
+    localStorage.setItem(key,JSON.stringify(value));
+  }catch(error){
+    console.warn("Browser storage fallback could not persist value",error);
+  }
+}
+
+function readFallbackPayslips(){
+  if(!fallbackPayslipsLoaded){
+    fallbackPayslipsLoaded=true;
+    const records=readFallbackJson(FALLBACK_PAYSLIPS_KEY,[]);
+    if(Array.isArray(records)){
+      for(const record of records){
+        const key=periodKey(record);
+        if(key)fallbackPayslips.set(key,record);
+      }
+    }
+  }
+  return [...fallbackPayslips.values()].sort((a,b)=>periodKey(a).localeCompare(periodKey(b)));
+}
+
+function writeFallbackPayslip(record){
+  const key=periodKey(record)||record.id;
+  if(!key)return;
+  const copy=JSON.parse(JSON.stringify(record,(property,value)=>property==="pdfBlob"||property==="folderPdfAvailable"?undefined:value));
+  copy.id=key;
+  fallbackPayslips.set(key,copy);
+  writeFallbackJson(FALLBACK_PAYSLIPS_KEY,[...fallbackPayslips.values()]);
+}
+
+function clearFallbackPayslips(){
+  fallbackPayslips.clear();
+  writeFallbackJson(FALLBACK_PAYSLIPS_KEY,[]);
+}
+
+async function dbGetAll(){
+  try{
+    const db=await openDb();
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction(DB_STORE,"readonly"); const req=tx.objectStore(DB_STORE).getAll();
+      req.onsuccess=()=>resolve(req.result||[]);
+      req.onerror=()=>reject(req.error);
+      tx.onabort=()=>reject(tx.error||new Error("IndexedDB read aborted"));
+    });
+  }catch(error){
+    console.warn("IndexedDB unavailable; using localStorage fallback",error);
+    return readFallbackPayslips();
+  }
+}
+async function dbPut(record){
+  try{
+    const db=await openDb();
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(DB_STORE,"readwrite"); tx.objectStore(DB_STORE).put(record);
+      tx.oncomplete=()=>resolve();
+      tx.onerror=()=>reject(tx.error);
+      tx.onabort=()=>reject(tx.error||new Error("IndexedDB write aborted"));
+    });
+  }catch(error){
+    writeFallbackPayslip(record);
+  }
+}
+async function dbClear(){
+  try{
+    const db=await openDb();
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(DB_STORE,"readwrite"); tx.objectStore(DB_STORE).clear();
+      tx.oncomplete=()=>resolve();
+      tx.onerror=()=>reject(tx.error);
+      tx.onabort=()=>reject(tx.error||new Error("IndexedDB clear aborted"));
+    });
+  }catch(error){
+    clearFallbackPayslips();
+  }
+}
+async function dbGetSetting(key){
+  try{
+    const db=await openDb();
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction(SETTINGS_STORE,"readonly");
+      const req=tx.objectStore(SETTINGS_STORE).get(key);
+      req.onsuccess=()=>resolve(req.result?.value ?? null);
+      req.onerror=()=>reject(req.error);
+      tx.onabort=()=>reject(tx.error||new Error("IndexedDB setting read aborted"));
+    });
+  }catch(error){
+    const settings=readFallbackJson(FALLBACK_SETTINGS_KEY,{});
+    return settings[key]??null;
+  }
+}
+async function dbPutSetting(key,value){
+  try{
+    const db=await openDb();
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(SETTINGS_STORE,"readwrite");
+      tx.objectStore(SETTINGS_STORE).put({key,value});
+      tx.oncomplete=()=>resolve();
+      tx.onerror=()=>reject(tx.error);
+      tx.onabort=()=>reject(tx.error||new Error("IndexedDB setting write aborted"));
+    });
+  }catch(error){
+    const settings=readFallbackJson(FALLBACK_SETTINGS_KEY,{});
+    if(key===FOLDER_SETTING_KEY){
+      settings[key]={name:value?.name||DATA_FOLDER_NAME};
+    }else{
+      settings[key]=value;
+    }
+    writeFallbackJson(FALLBACK_SETTINGS_KEY,settings);
+  }
+}
+function recordId(record){
+  const p=record.period||{};
+  const year=Number(p.year);
+  const month=Number(p.month);
+  if(!Number.isInteger(year)||year<1990||year>2100||!Number.isInteger(month)||month<1||month>12)return null;
+  return `${year}-${String(month).padStart(2,"0")}`;
+}
+
+function periodKey(record){
+  return recordId(record);
+}
+
+function hasPayslipDocumentType(record){
+  if(!record||typeof record!=="object")return false;
+  if(record.document_type==="other_document")return false;
+  if(record.pdf_layout==="unknown")return false;
+  const layout=record.pdf_layout;
+  if(layout==="historical"||layout==="old"||layout==="new")return true;
+  if(record.document_type==="monthly_payslip")return true;
+  if(record.period?.year && record.period?.month){
+    const salary=record.salary||{};
+    return Object.values(salary).some(value=>typeof value==="number"&&Number.isFinite(value));
+  }
+  return false;
+}
+
+function isValidMonthlyRecord(record){
+  if(!periodKey(record))return false;
+  return hasPayslipDocumentType(record);
+}
+
+function recordQualityScore(record){
+  if(!isValidMonthlyRecord(record))return -1;
+  let score=0;
+  if(record.document_type==="monthly_payslip")score+=100;
+  if(record.pdf_layout==="old")score+=40;
+  if(record.pdf_layout==="new")score+=40;
+  if(record.pdf_layout==="historical")score+=30;
+  if(record.pdfBlob instanceof Blob)score+=20;
+  const recordSalary=record.salary||{};
+  for(const value of Object.values(recordSalary))if(typeof value==="number"&&Number.isFinite(value))score+=3;
+  for(const value of Object.values(record.components||{}))if(typeof value==="number"&&Number.isFinite(value))score+=2;
+  for(const value of Object.values(record.deductions||{}))if(typeof value==="number"&&Number.isFinite(value))score+=2;
+  for(const value of Object.values(record.leave||{}))if(typeof value==="number"&&Number.isFinite(value))score+=2;
+  if(record.source_pdf)score+=1;
+  return score;
+}
+
+async function normalizeCacheRecords(records){
+  const byPeriod=new Map();
+  for(const record of records||[]){
+    if(!isValidMonthlyRecord(record))continue;
+    const key=periodKey(record);
+    record.id=key;
+    const current=byPeriod.get(key);
+    if(!current||recordQualityScore(record)>recordQualityScore(current))byPeriod.set(key,record);
+  }
+  return [...byPeriod.values()].sort((a,b)=>periodKey(a).localeCompare(periodKey(b)));
+}
+
+async function pruneCacheRecords(){
+  const records=await dbGetAll();
+  const normalized=await normalizeCacheRecords(records);
+  const originalIds=new Set(records.map(record=>record.id));
+  const normalizedIds=new Set(normalized.map(record=>record.id));
+  const changed=records.length!==normalized.length||[...originalIds].some(id=>!normalizedIds.has(id));
+  if(changed){
+    await dbClear();
+    for(const record of normalized)await dbPut(record);
+  }
+  return normalized;
+}
+
+function toPortableRecord(record){
+  const copy={...record};
+  delete copy.pdfBlob;
+  delete copy.folderPdfAvailable;
+  delete copy.id;
+  return copy;
+}
+
+async function ensureFolderPermission(requestPermission=false){
+  if(!state.folderHandle) return false;
+  if(typeof state.folderHandle.queryPermission!=="function") return true;
+  let permission=await state.folderHandle.queryPermission({mode:"readwrite"});
+  if(permission==="granted") return true;
+  if(requestPermission && typeof state.folderHandle.requestPermission==="function"){
+    permission=await state.folderHandle.requestPermission({mode:"readwrite"});
+  }
+  return permission==="granted";
+}
+
+async function updateDataFolderButton(){
+  const button=document.getElementById("selectDataFolderButton");
+  if(!button)return;
+  if(typeof window.showDirectoryPicker!=="function"){
+    button.hidden=true;
+    return;
+  }
+  if(!state.folderHandle){
+    state.dataFolderAuthorized=false;
+    button.hidden=false;
+    return;
+  }
+  let authorized=true;
+  if(typeof state.folderHandle.queryPermission==="function"){
+    try{
+      authorized=(await state.folderHandle.queryPermission({mode:"readwrite"}))==="granted";
+    }catch(error){
+      authorized=false;
+    }
+  }
+  state.dataFolderAuthorized=authorized;
+  button.hidden=authorized;
+}
+
+async function getFolderDirectory(name,create=true){
+  return state.folderHandle.getDirectoryHandle(name,{create});
+}
+
+async function writeHandle(handle,contents){
+  const writable=await handle.createWritable();
+  await writable.write(contents);
+  await writable.close();
+}
+
+async function writeJsonHandle(directoryHandle,fileName,value){
+  const fileHandle=await directoryHandle.getFileHandle(fileName,{create:true});
+  await writeHandle(fileHandle,JSON.stringify(value,null,2));
+}
+
+async function updateFolderManifest(records){
+  if(!await ensureFolderPermission()) return;
+  const periods=[...new Set(records.map(periodKey).filter(Boolean))].sort();
+  await writeJsonHandle(
+    state.folderHandle,
+    "manifest.json",
+    {
+      version:1,
+      application:"FIZ-Salary-Dashboard",
+      updated_at:new Date().toISOString(),
+      periods
+    }
+  );
+}
+
+async function syncRecordToFolder(record){
+  if(!await ensureFolderPermission()) throw new Error(t("folderPermissionRequired"));
+  const recordsDirectory=await getFolderDirectory("records",true);
+  const pdfDirectory=await getFolderDirectory("pdfs",true);
+  const key=periodKey(record);
+
+  await writeJsonHandle(recordsDirectory,`${key}.json`,toPortableRecord(record));
+
+  let pdfAvailable=false;
+  if(record.pdfBlob instanceof Blob){
+    const pdfHandle=await pdfDirectory.getFileHandle(`${key}.pdf`,{create:true});
+    await writeHandle(pdfHandle,record.pdfBlob);
+    pdfAvailable=true;
+  }else{
+    try{
+      await pdfDirectory.getFileHandle(`${key}.pdf`);
+      pdfAvailable=true;
+    }catch(error){
+      if(error?.name!=="NotFoundError") throw error;
+    }
+  }
+
+  record.folderPdfAvailable=pdfAvailable;
+  await dbPut(record);
+  await updateFolderManifest(await dbGetAll());
+  const jsonHandle=await recordsDirectory.getFileHandle(`${key}.json`);
+  const jsonFile=await jsonHandle.getFile();
+  if(jsonFile.size===0) throw new Error(`${key}.json is empty`);
+  if(pdfAvailable){
+    const pdfHandle=await pdfDirectory.getFileHandle(`${key}.pdf`);
+    const pdfFile=await pdfHandle.getFile();
+    if(pdfFile.size===0) throw new Error(`${key}.pdf is empty`);
+  }
+  return record;
+}
+
+async function syncCacheToFolder(){
+  if(!state.folderHandle) return 0;
+  if(!await ensureFolderPermission()) throw new Error(t("folderPermissionRequired"));
+  const records=await dbGetAll();
+  for(const record of records) await syncRecordToFolder(record);
+  await updateFolderManifest(records);
+  return records.length;
+}
+
+async function syncFolderToCache(){
+  if(!state.folderHandle){
+    await dbClear();
+    await refreshData();
+    return 0;
+  }
+  if(!await ensureFolderPermission(true)){
+    await dbClear();
+    await refreshData();
+    state.dataFolderAuthorized=false;
+    await updateDataFolderButton();
+    return 0;
+  }
+  let recordsDirectory;
+  let pdfDirectory;
+  try{
+    recordsDirectory=await getFolderDirectory("records",false);
+  }catch(error){
+    if(error?.name==="NotFoundError"){
+      await dbClear();
+      await refreshData();
+      return 0;
+    }
+    await dbClear();
+    await refreshData();
+    throw error;
+  }
+  try{
+    pdfDirectory=await getFolderDirectory("pdfs",false);
+  }catch(error){
+    if(error?.name==="NotFoundError")pdfDirectory=null;
+    else{
+      await dbClear();
+      await refreshData();
+      throw error;
+    }
+  }
+  const pdfNames=new Set();
+  if(pdfDirectory){
+    for await(const [name,handle] of pdfDirectory.entries()){
+      if(handle.kind==="file"&&name.toLowerCase().endsWith(".pdf"))pdfNames.add(name);
+    }
+  }
+
+  await dbClear();
+  const records=[];
+  for await(const [name,handle] of recordsDirectory.entries()){
+    if(handle.kind!=="file" || !name.toLowerCase().endsWith(".json")) continue;
+    const file=await handle.getFile();
+    let record;
+    try{record=JSON.parse(await file.text());}catch(error){continue;}
+    if(!isValidMonthlyRecord(record))continue;
+    record.id=periodKey(record);
+    if(record.salary&&typeof record.salary==="object"){
+      for(const key of ["gross_hruba_mzda","net_cista_mzda_before_cuts","net_payment_to_account","total_cost_celkova_cena_prace"]){
+        if(typeof record.salary[key]!== "number"||!Number.isFinite(record.salary[key])){
+          record.salary[key]=null;
+        }
+      }
+    }
+    record.folderPdfAvailable=pdfNames.has(`${periodKey(record)}.pdf`);
+    if(record.folderPdfAvailable){
+      try{
+        const pdfHandle=await pdfDirectory.getFileHandle(`${periodKey(record)}.pdf`);
+        record.pdfBlob=await pdfHandle.getFile();
+        const missingSalaryField=record.salary&&["gross_hruba_mzda","net_cista_mzda_before_cuts","net_payment_to_account","total_cost_celkova_cena_prace"].some(key=>typeof record.salary[key]!== "number");
+        if(missingSalaryField){
+          try{
+            const parsed=await parsePdf(record.pdfBlob);
+            if(parsed.period?.year===record.period?.year&&parsed.period?.month===record.period?.month){
+              if(!record.salary||typeof record.salary!=="object")record.salary={};
+              for(const key of ["gross_hruba_mzda","net_cista_mzda_before_cuts","net_payment_to_account","total_cost_celkova_cena_prace"]){
+                if((typeof record.salary[key]!=="number"||!Number.isFinite(record.salary[key]))&&typeof parsed.salary[key]==="number"){
+                  record.salary[key]=parsed.salary[key];
+                }
+              }
+              for(const section of ["components","deductions","leave"]){
+                if(!record[section]||typeof record[section]!== "object")record[section]={};
+                for(const [key,value] of Object.entries(parsed[section]||{})){
+                  if((typeof record[section][key]!=="number"||!Number.isFinite(record[section][key]))&&typeof value==="number"){
+                    record[section][key]=value;
+                  }
+                }
+              }
+            }
+          }catch(error){
+            if(error?.code!=="NOT_MONTHLY_PAYSLIP")console.warn(error);
+          }
+        }
+      }catch(error){
+        if(error?.name!=="NotFoundError") throw error;
+      }
+    }
+    records.push(record);
+  }
+
+  const normalized=await normalizeCacheRecords(records);
+  await dbClear();
+  for(const record of normalized) await dbPut(record);
+  return normalized.length;
+}
+
+async function selectDataFolder(){
+  if(!state.folderHandle){
+    const saved=await dbGetSetting(FOLDER_SETTING_KEY);
+    if(saved?.handle) state.folderHandle=saved.handle;
+  }
+
+  if(state.folderHandle){
+    state.folderName=DATA_FOLDER_NAME;
+    if(!await ensureFolderPermission(true)){
+      state.dataFolderAuthorized=false;
+      await updateDataFolderButton();
+      showStatus(t("folderPermissionRequired"),"error");
+      return;
+    }
+    state.dataFolderAuthorized=true;
+    try{
+      const count=await syncFolderToCache();
+      await refreshData();
+      showStatus(count ? `${t("folderSynced")}: ${count}` : t("folderEmpty"),"success");
+    }catch(error){
+      console.warn(error);
+      showStatus(`${t("folderPermissionRequired")}: ${error?.message||error}`,"error");
+    }
+    return;
+  }
+
+  if(typeof window.showDirectoryPicker!=="function"){
+    showStatus(t("folderUnsupported"),"error");
+    return;
+  }
+  let handle;
+  try{
+    handle=await window.showDirectoryPicker({
+      id:DATA_FOLDER_PICKER_ID,
+      mode:"readwrite"
+    });
+  }catch(error){
+    if(error?.name==="AbortError"){
+      showStatus(t("folderSelectionCanceled"),"success");
+      return;
+    }
+    if(error?.name==="SecurityError"){
+      showStatus(t("folderSecurityError"),"error");
+      return;
+    }
+    if(location.protocol==="file:" && navigator.userAgent.includes("Chrome") && !navigator.userAgent.includes("Edg/")){
+      showStatus(t("folderHttpRequired"),"error");
+      return;
+    }
+    showStatus(`${t("folderWriteError")}: ${error?.message||error}`,"error");
+    return;
+  }
+
+  state.folderHandle=handle;
+  state.folderName=DATA_FOLDER_NAME;
+  if(!await ensureFolderPermission(true)){
+    state.dataFolderAuthorized=false;
+    await updateDataFolderButton();
+    showStatus(t("folderPermissionRequired"),"error");
+    return;
+  }
+  state.dataFolderAuthorized=true;
+
+  await dbPutSetting(FOLDER_SETTING_KEY,{handle,name:state.folderName});
+  await getFolderDirectory("records",true);
+  await getFolderDirectory("pdfs",true);
+
+  try{
+    const count=await syncFolderToCache();
+    await refreshData();
+    showStatus(count ? `${t("folderChosen")}: ${state.folderName}` : `${t("folderEmpty")}: ${state.folderName}`,"success");
+  }catch(error){
+    console.warn(error);
+    showStatus(`${t("folderChosen")}: ${error?.message||error}`,"error");
+  }
+}
+
+async function syncSelectedFolder(){
+  if(!state.folderHandle){
+    await dbClear();
+    await refreshData();
+    showStatus(t("folderEmpty"),"success");
+    return;
+  }
+  try{
+    const count=await syncFolderToCache();
+    await refreshData();
+    showStatus(count ? `${t("folderSynced")}: ${count}` : t("folderEmpty"),"success");
+  }catch(error){
+    console.warn(error);
+    showStatus(`${t("folderSynced")}: ${error?.message||error}`,"error");
+  }
+}
+
+async function initializeDataFolder(){
+  const saved=await dbGetSetting(FOLDER_SETTING_KEY);
+  if(!saved?.handle){
+    await updateDataFolderButton();
+    return;
+  }
+  state.folderHandle=saved.handle;
+  state.folderName=DATA_FOLDER_NAME;
+  if(!await ensureFolderPermission(false)){
+    state.dataFolderAuthorized=false;
+    await updateDataFolderButton();
+    showStatus(t("folderPermissionRequired"),"error");
+    return;
+  }
+  state.dataFolderAuthorized=true;
+  await updateDataFolderButton();
+}
+
+function flattenNumeric(record){
+  const out={};
+  function visit(value,prefix){
+    if(typeof value==="number"&&Number.isFinite(value)) out[prefix]=value;
+    else if(value&&typeof value==="object"&&!Array.isArray(value)){ for(const [k,v] of Object.entries(value)) visit(v,prefix?`${prefix}.${k}`:k); }
+  }
+  visit(record,""); return out;
+}
+function fieldGroupKey(key){
+  if(key.startsWith("salary.")) return "salary";
+  if(key.startsWith("components.")) return "components";
+  if(key.startsWith("deductions.")) return "deductions";
+  if(key.startsWith("leave.")) return "leave";
+  return "additional";
+}
+function fieldGroup(key){
+  const group=key.includes(".")?fieldGroupKey(key):key;
+  const labels={
+    sk:{salary:"Mzdy",components:"Zložky",deductions:"Odpočty",leave:"Dovolenka",additional:"Ďalšie údaje"},
+    en:{salary:"Salaries",components:"Components",deductions:"Deductions",leave:"Leave",additional:"Additional data"}
+  };
+  return labels[state.language][group]||group;
+}
+function buildSeries(records){
+  const preferred=[
+    "salary.total_cost_celkova_cena_prace","salary.gross_hruba_mzda","salary.net_payment_to_account","salary.net_cista_mzda_before_cuts",
+    "components.project_premium","components.bonus","components.overtime","components.christmas_reward","components.other_reward",
+    "deductions.mip_shares","deductions.canteen_meal_allowance","deductions.dds_employee","deductions.dds_employer",
+    "leave.remaining_days","leave.entitlement_days","leave.used_days","leave.carried_over_days","leave.adjustment_days","leave.reduced_days","leave.total_remaining_days"
+  ];
+  const discovered=new Set();
+  for(const record of records){
+    for(const k of Object.keys(flattenNumeric(record))){
+      if(k.startsWith("salary.")||k.startsWith("components.")||k.startsWith("deductions.")||k.startsWith("leave."))discovered.add(k);
+    }
+  }
+  return [...new Set([...preferred,...discovered])].filter(k=>discovered.has(k)).map((key,i)=>({
+    key,
+    label:fieldLabel(key),
+    group:fieldGroupKey(key),
+    color:colors[i%colors.length]
+  }));
+}
+
+function parseDecimal(value){
+  let cleaned=String(value).replace(/\u00a0/g,"").replace(/\s/g,"").replace("+","");
+  cleaned=cleaned.replace("-","");
+  if(cleaned.includes(",")) cleaned=cleaned.replace(/\./g,"").replace(",",".");
+  else {
+    const dots=cleaned.match(/\./g)?.length||0;
+    if(dots===1){const [left,right]=cleaned.split("."); cleaned=right.length===2?`${left}.${right}`:left;}
+    else if(dots>1) cleaned=cleaned.replace(/\./g,"");
+  }
+  const number=Number(cleaned);
+  return Number.isFinite(number)?Math.round(number*100)/100:null;
+}
+function decimalValues(text){
+  return text.match(/[+-]?\d{1,3}(?:\.\d{3})*,\d{2}|[+-]?\d+,\d{2}|[+-]?\d+\.\d{2}/g)||[];
+}
+function labeledValue(text,labelPattern,takeLast=false){
+  for(const line of text.split(/\r?\n/)){
+    const match=new RegExp(labelPattern,"i").exec(line);
+    if(!match) continue;
+    const values=decimalValues(line.slice(match.index+match[0].length));
+    if(!values.length) continue;
+    const valueText=takeLast?values.at(-1):values[0];
+    let value=parseDecimal(valueText);
+    if(value!==null && (valueText.includes("-")||new RegExp(`${valueText.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}\\s*-`).test(line))) value=-Math.abs(value);
+    return value;
+  }
+  return null;
+}
+function crossLineLabeledValue(text,labelPattern,takeLast=false){
+  const match=new RegExp(labelPattern,"i").exec(text);
+  if(!match)return null;
+  const tail=text.slice(match.index+match[0].length,match.index+match[0].length+400);
+  const values=decimalValues(tail);
+  if(!values.length)return null;
+  const valueText=takeLast?values.at(-1):values[0];
+  let value=parseDecimal(valueText);
+  if(value!==null&&(valueText.includes("-")||new RegExp(`${valueText.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}\\s*-`).test(tail)))value=-Math.abs(value);
+  return value;
+}
+function componentValue(text,labelPattern){
+  let total=0,found=false;
+  for(const line of text.split(/\r?\n/)){
+    const match=new RegExp(labelPattern,"i").exec(line);
+    if(!match) continue;
+    const values=decimalValues(line.slice(match.index+match[0].length));
+    if(!values.length) continue;
+    const value=parseDecimal(values[0]);
+    if(value!==null){total+=value;found=true;}
+  }
+  return found?Math.round(total*100)/100:null;
+}
+
+const monthMap={januar:1,februar:2,marec:3,april:4,maj:5,jun:6,jul:7,august:8,september:9,oktober:10,november:11,december:12};
+function normalizeWord(value){ return value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(); }
+function periodFromText(text,fileName){
+  let year=null,month=null;
+  const filenamePatterns=[
+    /(20\d{2})[_-]?(0[1-9]|1[0-2])/,
+    /(0[1-9]|1[0-2])[_-](20\d{2})/,
+    /(20\d{2})[_ ](0[1-9]|1[0-2])/,
+  ];
+  for(const pattern of filenamePatterns){
+    const match=(fileName||"").match(pattern);
+    if(!match)continue;
+    if(match[1]?.startsWith("20")){
+      year=Number(match[1]);month=Number(match[2]);
+    }else{
+      month=Number(match[1]);year=Number(match[2]);
+    }
+    break;
+  }
+  const monthMatch=text.match(/\b(január|február|marec|apríl|máj|jún|júl|august|september|október|november|december)\s*[,-]?\s*(20\d{2})\b/i);
+  if(monthMatch){month=monthMap[normalizeWord(monthMatch[1])]||month;year=Number(monthMatch[2]);}
+  const periodMatch=text.match(/\b(obdobie|za obdobie|mesačná mzda)\s*[:\-]?\s*(0?[1-9]|1[0-2])[./ -]+(20\d{2})\b/i);
+  if(periodMatch){month=Number(periodMatch[2]);year=Number(periodMatch[3]);}
+  return {year,month,month_name:month?monthNames.sk[month-1]:null};
+}
+function classifyLayout(text){
+  const normalized=normalizeWord(text);
+  if(normalized.includes("vyplata za obdobie")) return "old";
+  if(normalized.includes("doplatok mzdy")||normalized.includes("cista mzda")||normalized.includes("celkova cena prace")) return "new";
+  return "unknown";
+}
+function extractLeave(text,layout){
+  const leave={remaining_days:null,entitlement_days:null,used_days:null,carried_over_days:null,adjustment_days:null,reduced_days:null,total_remaining_days:null};
+  if(layout==="new"){
+    leave.remaining_days=labeledValue(text,"D-zostat.");
+    leave.entitlement_days=labeledValue(text,"D-nárok|D-narok");
+    leave.used_days=labeledValue(text,"D-čerpaná|D-cerpana");
+    leave.carried_over_days=labeledValue(text,"D-min\\.r.");
+    leave.adjustment_days=labeledValue(text,"D-dodat.");
+    leave.reduced_days=labeledValue(text,"D-krátená|D-kratena");
+    leave.total_remaining_days=leave.remaining_days;
+    return leave;
+  }
+  for(const line of text.split(/\r?\n/)){
+    const normalized=normalizeWord(line);
+    let match;
+    if((match=/dovolenka\s*cerp\.\s*bezny\s*mes\.?\s*:?\s*([0-9]+(?:,[0-9]+)?)/.exec(normalized))) leave.used_days=parseDecimal(match[1]);
+    if((match=/akt\.\s*zost\.\s*minul\.rok\s*:?\s*([0-9]+(?:,[0-9]+)?)/.exec(normalized))) leave.carried_over_days=parseDecimal(match[1]);
+    if((match=/narok\s*\/\s*akt\.\s*zost\.\s*bezny\s*rok\s*:?\s*([0-9]+(?:,[0-9]+)?)/.exec(normalized))) leave.entitlement_days=parseDecimal(match[1]);
+    if((match=/disp\.\s*\/\s*celk\.\s*zost\.\s*dovolenky\s*:\s*([0-9]+(?:,[0-9]+)?)[^0-9]*([0-9]+(?:,[0-9]+)?)/.exec(normalized))){
+      leave.remaining_days=parseDecimal(match[1]);leave.total_remaining_days=parseDecimal(match[2]);
+    }
+  }
+  return leave;
+}
+function extractSalary(text,layout){
+  if(layout==="old") return {
+    gross_hruba_mzda:labeledValue(text,"Hrubá mzda") ?? crossLineLabeledValue(text,"Hrubá mzda"),
+    net_cista_mzda_before_cuts:labeledValue(text,"Č\\s*ist[aá]\\s+mzda|C\\s*ist[aá]\\s+mzda",true) ?? crossLineLabeledValue(text,"Č\\s*ist[aá]\\s+mzda|C\\s*ist[aá]\\s+mzda",true),
+    net_payment_to_account:labeledValue(text,"Finančný prevod",true) ?? crossLineLabeledValue(text,"Finančný prevod|Financny prevod",true),
+    total_cost_celkova_cena_prace:labeledValue(text,"Celková\\s+cena\\s+práce\\s*:") ?? crossLineLabeledValue(text,"CELKOVÁ\\s+CENA\\s+PRÁCE|CELKOVA\\s+CENA\\s+PRACE|Celková\\s+cena\\s+práce|Celkova\\s+cena\\s+prace"),
+  };
+  let accountValue=labeledValue(text,"Mzda\\s+na\\s+účet|Mzda\\s+na\\s+ucet|DOPLATOK\\s+MZDY.*?ÚČET|Finančný\\s+prevod|Financny\\s+prevod",true)
+    ?? crossLineLabeledValue(text,"Mzda\\s+na\\s+účet|Mzda\\s+na\\s+ucet|DOPLATOK\\s+MZDY.*?ÚČET|Finančný\\s+prevod|Financny\\s+prevod",true);
+  if(accountValue===null){
+    const accountMatch=text.match(/DOPLATOK\s+MZDY[\s\S]{0,120}?ÚČET[\s\S]{0,60}?\/\s*([+-]?\d+(?:[.,]\d{2})?)/i)
+      ||text.match(/Mzda\s+na\s+(?:úč[eě]t|ucet)[\s\S]*?\+\s*([+-]?\d+(?:[.,]\d{2})?)/i)
+      ||text.match(/Finan[cč]ný\s+prevod[\s\S]*?\+\s*([+-]?\d+(?:[.,]\d{2})?)/i)
+      ||text.match(/(?:^|\n)[^\n]*(?:Mzda na účet|Mzda na ucet|Finančný prevod|Financny prevod)[^\n]*\n[^\n]*([+-]?\d+(?:[.,]\d{2})?)/i);
+    if(accountMatch)accountValue=parseDecimal(accountMatch[1]);
+  }
+  let totalCost=labeledValue(text,"CELKOVÁ\\s+CENA\\s+PRÁCE\\s*:|CELKOVA\\s+CENA\\s+PRACE\\s*:|Celková\\s+cena\\s+práce\\s*:|Celkova\\s+cena\\s+prace\\s*:",false)
+    ?? crossLineLabeledValue(text,"CELKOVÁ\\s+CENA\\s+PRÁCE|CELKOVA\\s+CENA\\s+PRACE|Celková\\s+cena\\s+práce|Celkova\\s+cena\\s+prace",false);
+  if(totalCost===null){
+    const totalMatch=text.match(/(?:CELKOVÁ\s+CENA\s+PRÁCE|CELKOVA\s+CENA\s+PRACE|Celková\s+cena\s+práce|Celkova\s+cena\s+prace)[\s\S]{0,160}?\:\s*[+-]?\d+(?:[.,]\d{2})?/i);
+    if(totalMatch){
+      const valueMatch=totalMatch[0].match(/[+-]?\d+(?:[.,]\d{2})?/);
+      if(valueMatch)totalCost=parseDecimal(valueMatch[0]);
+    }
+  }
+  return {
+    gross_hruba_mzda:labeledValue(text,"^HRUBÁ MZDA\\s*[.]*") ?? labeledValue(text,"HRUBÁ MZDA") ?? crossLineLabeledValue(text,"HRUBÁ MZDA"),
+    net_cista_mzda_before_cuts:labeledValue(text,"^Č\\s*IST[AÁ]\\s*MZDA\\s*[.]*") ?? labeledValue(text,"Č\\s*IST[AÁ]\\s*MZDA|C\\s*IST[AÁ]\\s*MZDA") ?? crossLineLabeledValue(text,"Č\\s*IST[AÁ]\\s*MZDA|C\\s*IST[AÁ]\\s*MZDA"),
+    net_payment_to_account:accountValue,
+    total_cost_celkova_cena_prace:totalCost,
+  };
+}
+function extractComponents(text,layout){
+  if(layout==="old") return {
+    project_premium:componentValue(text,"Variabilná odmena MR|Mimoriadne odmeny"),
+    bonus:componentValue(text,"^(?!.*Daňový bonus).*Bonus"),
+    overtime:componentValue(text,"Nadčasy|Nadčasov"),
+    christmas_reward:componentValue(text,"Vianočná odmena"),
+    other_reward:componentValue(text,"Odmena za cest|Ročná odmena")
+  };
+  return {
+    project_premium:componentValue(text,"Var\\. odmena|Variabilná odmena"),
+    bonus:componentValue(text,"^(?!.*Daňový bonus).*Bonus"),
+    overtime:componentValue(text,"Nadčasy|Nadčasov"),
+    christmas_reward:componentValue(text,"Vianočná odmena"),
+    other_reward:componentValue(text,"Odmena za služ\\. cestu\\.|Odmena za cest")
+  };
+}
+function extractDeductions(text){
+  return {
+    mip_shares:labeledValue(text,"MIP|Zrážka MIP",true),
+    canteen_meal_allowance:null,
+    dds_employee:labeledValue(text,"DDS ZC|DDS - zamestnanec",true),
+    dds_employer:labeledValue(text,"DDS - zamestnávateľ|Zvýš\\.zák\\.o DDS ZL",true)
+  };
+}
+function extractRawLabels(text){
+  const patterns=["Celková cena práce","HRUBÁ MZDA","ČISTÁ MZDA","Mzda na účet","Vianočná odmena","Zrážka MIP","D-zostat","DDS","Dovolenka"];
+  return text.split(/\r?\n/).map(v=>v.trim()).filter(v=>patterns.some(p=>new RegExp(p,"i").test(v)));
+}
+async function extractPdfText(file){
+  const pdfjsLib=await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs");
+  pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
+  const arrayBuffer=await file.arrayBuffer();
+  const pdf=await pdfjsLib.getDocument({data:new Uint8Array(arrayBuffer)}).promise;
+  const pages=[];
+  for(let i=1;i<=pdf.numPages;i++){
+    const page=await pdf.getPage(i);
+    const content=await page.getTextContent();
+    let pageText="";
+    for(const item of content.items){
+      if(typeof item.str==="string"){
+        pageText+=item.str;
+        if(item.hasEOL) pageText+="\n";
+        else pageText+=" ";
+      }
+    }
+    pages.push(pageText.trim());
+  }
+  return pages.join("\n");
+}
+async function parsePdf(file){
+  const text=await extractPdfText(file);
+  const layout=classifyLayout(text);
+  const period=periodFromText(text,file.name);
+  if(layout==="unknown"||!period.year||!period.month||period.month<1||period.month>12){
+    const error=new Error("NOT_MONTHLY_PAYSLIP");
+    error.code="NOT_MONTHLY_PAYSLIP";
+    throw error;
+  }
+  return {
+    id:crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`,
+    document_type:layout==="unknown"?"other_document":"monthly_payslip",
+    source_pdf:file.name,pdf_layout:layout,period,
+    employee:{personnel_number:null,name:null},
+    salary:extractSalary(text,layout),
+    components:extractComponents(text,layout),
+    deductions:extractDeductions(text),
+    leave:extractLeave(text,layout),
+    raw_labels:extractRawLabels(text),
+    pdfBlob:file,
+  };
+}
+
+function getRangeRecords(){
+  const records=sortRecords(state.records);
+  if(state.range==="latest12") return records.slice(-12);
+  if(state.range==="latest36") return records.slice(-36);
+  if(/^20\d{2}$/.test(state.range)) return records.filter(r=>r.period?.year===Number(state.range));
+  return records;
+}
+function getSelectedSeries(){ return state.series.filter(s=>state.selectedSeries.has(s.key)); }
+function monthLabelShort(record){
+  const m=record.period?.month||0;return `${monthNames[state.language][m-1]?.slice(0,3)||""} ${String(record.period?.year||"").slice(-2)}`.trim();
+}
+function niceScale(values){
+  let min=Math.min(0,...values),max=Math.max(0,...values);
+  if(min===max){min-=1;max+=1;}
+  const pad=(max-min)*.08;return{min:min-pad,max:max+pad};
+}
+function svgEl(name,attrs={}){const el=document.createElementNS(SVG_NS,name);for(const[k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el;}
+function chartValue(value,key){
+  return key?.startsWith("leave.")?days(value):euro(value);
+}
+function positionChartTooltip(event){
+  const tooltip=document.getElementById("chartTooltip");
+  const wrap=document.getElementById("chartWrap");
+  if(!tooltip||!wrap||tooltip.hidden)return;
+  const wrapRect=wrap.getBoundingClientRect();
+  const tooltipRect=tooltip.getBoundingClientRect();
+  let left=(event?.clientX??wrapRect.left+wrapRect.width/2)-wrapRect.left+12;
+  let top=(event?.clientY??wrapRect.top+wrapRect.height/2)-wrapRect.top+12;
+  left=Math.max(8,Math.min(left,wrapRect.width-tooltipRect.width-8));
+  top=Math.max(8,Math.min(top,wrapRect.height-tooltipRect.height-8));
+  tooltip.style.left=`${left}px`;
+  tooltip.style.top=`${top}px`;
+}
+function showChartTooltip(title,seriesLabel,value,key,event){
+  const tooltip=document.getElementById("chartTooltip");
+  if(!tooltip)return;
+  tooltip.innerHTML=`<strong>${escapeHtml(title)}</strong><div>${escapeHtml(seriesLabel)}: <strong>${escapeHtml(chartValue(value,key))}</strong></div>`;
+  tooltip.hidden=false;
+  positionChartTooltip(event);
+}
+function hideChartTooltip(){
+  const tooltip=document.getElementById("chartTooltip");
+  if(tooltip)tooltip.hidden=true;
+}
+function bindChartTooltip(element,title,seriesLabel,value,key){
+  element.style.cursor="crosshair";
+  element.setAttribute("tabindex","0");
+  element.setAttribute("role","img");
+  element.setAttribute("aria-label",`${title}, ${seriesLabel}: ${chartValue(value,key)}`);
+  element.addEventListener("pointerenter",event=>showChartTooltip(title,seriesLabel,value,key,event));
+  element.addEventListener("pointermove",positionChartTooltip);
+  element.addEventListener("pointerleave",hideChartTooltip);
+  element.addEventListener("focus",()=>{
+    const tooltip=document.getElementById("chartTooltip");
+    if(!tooltip)return;
+    showChartTooltip(title,seriesLabel,value,key);
+  });
+  element.addEventListener("blur",hideChartTooltip);
+}
+
+function renderSeriesControls(){
+  const container=document.getElementById("seriesControls");container.innerHTML="";
+  const groups=new Map();
+  for(const s of state.series){if(!groups.has(s.group))groups.set(s.group,[]);groups.get(s.group).push(s);}
+  for(const [group,series] of groups){
+    const label=document.createElement("div");label.className="series-group-label";label.textContent=fieldGroup(group);container.appendChild(label);
+    for(const s of series){
+      const control=document.createElement("label");control.className="series-control";
+      control.innerHTML=`<input type="checkbox" value="${escapeHtml(s.key)}" ${state.selectedSeries.has(s.key)?"checked":""}><span class="series-color" style="background:${s.color}"></span><span>${escapeHtml(fieldLabel(s.key))}</span>`;
+      control.querySelector("input").addEventListener("change",e=>{
+        if(e.target.checked)state.selectedSeries.add(s.key);
+        else state.selectedSeries.delete(s.key);
+        saveVisibleSeries();
+        renderSeriesControls();
+        renderChart();
+      });
+      container.appendChild(control);
+    }
+  }
+  document.getElementById("toggleAllSeries").textContent=state.selectedSeries.size===state.series.length?t("clearAll"):t("selectAll");
+}
+
+function renderKpis(){
+  const latest=state.records.at(-1);
+  if(!latest) return;
+  const sorted=sortRecords(state.records);const latestIndex=sorted.indexOf(latest);const previous=latestIndex>0?sorted[latestIndex-1]:null;
+  const gross=getValue(latest,"salary.gross_hruba_mzda"),net=getValue(latest,"salary.net_cista_mzda_before_cuts"),transfer=getValue(latest,"salary.net_payment_to_account"),cost=getValue(latest,"salary.total_cost_celkova_cena_prace"),leave=getValue(latest,"leave.remaining_days");
+  document.getElementById("kpiLatest").textContent=euro(cost);document.getElementById("kpiLatestDate").textContent=monthLabel(latest);
+  document.getElementById("kpiGross").textContent=euro(gross);
+  const previousGross=previous?getValue(previous,"salary.gross_hruba_mzda"):null;
+  document.getElementById("kpiGrossChange").textContent=typeof gross==="number"&&typeof previousGross==="number"&&previousGross!==0?`${gross>=previousGross?"+":""}${((gross-previousGross)/Math.abs(previousGross)*100).toFixed(1)}%`:"";
+  document.getElementById("kpiNet").textContent=euro(net);document.getElementById("kpiTransfer").textContent=euro(transfer);
+  document.getElementById("kpiLeaveBalance").textContent=days(leave);document.getElementById("kpiLeaveBalanceDate").textContent=monthLabel(latest);
+  const year=latest.period?.year;const yearRecords=sorted.filter(r=>r.period?.year===year);const grossValues=yearRecords.map(r=>getValue(r,"salary.gross_hruba_mzda")).filter(v=>typeof v==="number");
+  const avg=grossValues.length?grossValues.reduce((a,b)=>a+b,0)/grossValues.length:null;
+  document.getElementById("kpiTransferYear").textContent=avg!==null?`${state.language==="sk"?"Priemerna hruba mzda":"Average gross salary"} ${year}: ${euro(avg)}`:`${year||""}`;
+}
+
+function populateRangeOptions(){
+  const select=document.getElementById("rangeSelect");
+  select.querySelectorAll("[data-year-option]").forEach(el=>el.remove());
+  const years=[...new Set(state.records.map(r=>r.period?.year).filter(Boolean))].sort((a,b)=>b-a);
+  for(const year of years){const option=document.createElement("option");option.value=String(year);option.textContent=String(year);option.dataset.yearOption="true";select.appendChild(option);}
+}
+
+function drawTrend(records,definitions){
+  const svg=document.getElementById("salaryChart");svg.innerHTML="";svg.setAttribute("viewBox","0 0 1000 430");
+  const margin={left:74,right:28,top:20,bottom:62},width=1000,height=430,plotWidth=width-margin.left-margin.right,plotHeight=height-margin.top-margin.bottom;
+  const values=[];for(const r of records)for(const d of definitions){const v=getValue(r,d.key);if(typeof v==="number")values.push(v);}
+  const scale=niceScale(values);
+  for(let i=0;i<=5;i++){const y=margin.top+plotHeight-i/5*plotHeight;const value=scale.min+i/5*(scale.max-scale.min);svg.appendChild(svgEl("line",{x1:margin.left,x2:width-margin.right,y1:y,y2:y,class:"chart-grid-line"}));const label=svgEl("text",{x:margin.left-12,y:y+4,"text-anchor":"end",class:"chart-axis-label"});label.textContent=value>=1000?`${(value/1000).toFixed(1)}k`:value.toFixed(0);svg.appendChild(label);}
+  const x=i=>records.length===1?margin.left+plotWidth/2:margin.left+i/(records.length-1)*plotWidth;
+  const y=v=>margin.top+(scale.max-v)/(scale.max-scale.min)*plotHeight;
+  for(const d of definitions){
+    const points=[];
+    for(let i=0;i<records.length;i++){
+      const v=getValue(records[i],d.key);
+      if(typeof v==="number"){
+        const px=x(i),py=y(v),title=monthLabel(records[i]);
+        points.push([px,py]);
+        const c=svgEl("circle",{cx:px,cy:py,r:4,fill:"#fff",stroke:d.color,"stroke-width":2,class:"chart-data-point"});
+        bindChartTooltip(c,title,fieldLabel(d.key),v,d.key);
+        svg.appendChild(c);
+        const hit=svgEl("circle",{cx:px,cy:py,r:12,fill:"transparent",stroke:"none","pointer-events":"all",class:"chart-hit-point"});
+        bindChartTooltip(hit,title,fieldLabel(d.key),v,d.key);
+        svg.appendChild(hit);
+      }
+    }
+    if(points.length>1)svg.appendChild(svgEl("polyline",{points:points.map(p=>p.join(",")).join(" "),fill:"none",stroke:d.color,"stroke-width":2.5,"pointer-events":"none"}));
+  }
+  const tickStep=Math.max(1,Math.ceil(records.length/10));for(let i=0;i<records.length;i+=tickStep){const label=svgEl("text",{x:x(i),y:height-18,"text-anchor":"middle",class:"chart-axis-label"});label.textContent=monthLabelShort(records[i]);svg.appendChild(label);}
+}
+function drawAnnual(records,definitions){
+  const svg=document.getElementById("salaryChart");svg.innerHTML="";svg.setAttribute("viewBox","0 0 1000 430");
+  const margin={left:74,right:28,top:20,bottom:62},width=1000,height=430,plotWidth=width-margin.left-margin.right,plotHeight=height-margin.top-margin.bottom;
+  const map=new Map();for(const r of records){const y=r.period?.year;if(y){if(!map.has(y))map.set(y,[]);map.get(y).push(r);}}
+  const years=[...map.keys()].sort((a,b)=>a-b),averages=[];
+  for(const year of years)for(const d of definitions){const vals=map.get(year).map(r=>getValue(r,d.key)).filter(v=>typeof v==="number");if(vals.length)averages.push(vals.reduce((a,b)=>a+b,0)/vals.length);}
+  const scale=niceScale(averages),y=v=>margin.top+(scale.max-v)/(scale.max-scale.min)*plotHeight,baseline=y(0),groupWidth=plotWidth/years.length;
+  for(let i=0;i<=5;i++){const yy=margin.top+plotHeight-i/5*plotHeight;const v=scale.min+i/5*(scale.max-scale.min);svg.appendChild(svgEl("line",{x1:margin.left,x2:width-margin.right,y1:yy,y2:yy,class:"chart-grid-line"}));const label=svgEl("text",{x:margin.left-12,y:yy+4,"text-anchor":"end",class:"chart-axis-label"});label.textContent=v>=1000?`${(v/1000).toFixed(1)}k`:v.toFixed(0);svg.appendChild(label);}
+  for(let yi=0;yi<years.length;yi++){
+    const year=years[yi],center=margin.left+groupWidth*yi+groupWidth/2,innerWidth=Math.min(48,groupWidth*.72),barWidth=definitions.length?Math.max(4,innerWidth/definitions.length):innerWidth;
+    for(let di=0;di<definitions.length;di++){
+      const d=definitions[di];
+      const vals=map.get(year).map(r=>getValue(r,d.key)).filter(v=>typeof v==="number");
+      if(!vals.length)continue;
+      const avg=vals.reduce((a,b)=>a+b,0)/vals.length;
+      const top=avg>=0?y(avg):baseline,bottom=avg>=0?baseline:y(avg);
+      const rect=svgEl("rect",{x:center-innerWidth/2+di*barWidth,y:top,width:barWidth-2,height:Math.max(1,bottom-top),rx:3,fill:d.color,opacity:.92,class:"chart-bar"});
+      bindChartTooltip(rect,String(year),fieldLabel(d.key),avg,d.key);
+      svg.appendChild(rect);
+    }
+    const label=svgEl("text",{x:center,y:height-18,"text-anchor":"middle",class:"chart-axis-label"});label.textContent=String(year);svg.appendChild(label);
+  }
+}
+function drawGrouped(records,definitions,type){
+  const svg=document.getElementById("salaryChart");svg.innerHTML="";svg.setAttribute("viewBox","0 0 1000 430");
+  const margin={left:74,right:28,top:20,bottom:62},width=1000,height=430,plotWidth=width-margin.left-margin.right,plotHeight=height-margin.top-margin.bottom;
+  const values=[];for(const r of records)for(const d of definitions){const v=getValue(r,d.key);if(typeof v==="number")values.push(v);}
+  const scale=niceScale(values),y=v=>margin.top+(scale.max-v)/(scale.max-scale.min)*plotHeight,baseline=y(0),slot=records.length?plotWidth/records.length:0,inner=Math.min(60,slot*.78),bar=definitions.length?Math.max(4,inner/definitions.length):inner;
+  for(let i=0;i<=5;i++){const yy=margin.top+plotHeight-i/5*plotHeight;const v=scale.min+i/5*(scale.max-scale.min);svg.appendChild(svgEl("line",{x1:margin.left,x2:width-margin.right,y1:yy,y2:yy,class:"chart-grid-line"}));const label=svgEl("text",{x:margin.left-12,y:yy+4,"text-anchor":"end",class:"chart-axis-label"});label.textContent=v>=1000?`${(v/1000).toFixed(1)}k`:v.toFixed(0);svg.appendChild(label);}
+  for(let ri=0;ri<records.length;ri++){
+    const r=records[ri],center=margin.left+slot*ri+slot/2,title=monthLabel(r);
+    definitions.forEach((d,di)=>{
+      const v=getValue(r,d.key);
+      if(typeof v!=="number")return;
+      const top=v>=0?y(v):baseline,bottom=v>=0?baseline:y(v);
+      const rect=svgEl("rect",{x:center-inner/2+di*bar,y:top,width:bar-2,height:Math.max(1,bottom-top),rx:3,fill:d.color,opacity:.92,class:"chart-bar"});
+      bindChartTooltip(rect,title,fieldLabel(d.key),v,d.key);
+      svg.appendChild(rect);
+    });
+    const label=svgEl("text",{x:center,y:height-18,"text-anchor":"middle",class:"chart-axis-label"});label.textContent=monthLabelShort(r);svg.appendChild(label);
+  }
+}
+
+function drawYearlySums(records){
+  const svg=document.getElementById("salaryChart");svg.innerHTML="";svg.setAttribute("viewBox","0 0 1000 430");
+  const margin={left:74,right:28,top:20,bottom:62},width=1000,height=430,plotWidth=width-margin.left-margin.right,plotHeight=height-margin.top-margin.bottom;
+  const map=new Map();
+  for(const record of records){
+    const year=record.period?.year;
+    if(!year)continue;
+    if(!map.has(year))map.set(year,[]);
+    map.get(year).push(record);
+  }
+  const definitions=[
+    {key:"salary.total_cost_celkova_cena_prace",label:fieldLabel("salary.total_cost_celkova_cena_prace"),color:"#805ad5"},
+    {key:"salary.net_cista_mzda_before_cuts",label:fieldLabel("salary.net_cista_mzda_before_cuts"),color:"#4f7cff"},
+    {key:"salary.gross_hruba_mzda",label:fieldLabel("salary.gross_hruba_mzda"),color:"#20a779"},
+    {key:"salary.net_payment_to_account",label:fieldLabel("salary.net_payment_to_account"),color:"#ed8a3a"}
+  ];
+  const years=[...map.keys()].sort((a,b)=>a-b),sums=[];
+  for(const year of years)for(const d of definitions){
+    const sum=map.get(year).reduce((total,r)=>{
+      const value=getValue(r,d.key);
+      return typeof value==="number"?total+value:total;
+    },0);
+    sums.push(sum);
+  }
+  const scale=niceScale(sums),y=v=>margin.top+(scale.max-v)/(scale.max-scale.min)*plotHeight,baseline=y(0),groupWidth=plotWidth/years.length;
+  for(let i=0;i<=5;i++){
+    const yy=margin.top+plotHeight-i/5*plotHeight;
+    const value=scale.min+i/5*(scale.max-scale.min);
+    svg.appendChild(svgEl("line",{x1:margin.left,x2:width-margin.right,y1:yy,y2:yy,class:"chart-grid-line"}));
+    const label=svgEl("text",{x:margin.left-12,y:yy+4,"text-anchor":"end",class:"chart-axis-label"});
+    label.textContent=value>=1000?`${(value/1000).toFixed(1)}k`:value.toFixed(0);
+    svg.appendChild(label);
+  }
+  for(let yi=0;yi<years.length;yi++){
+    const year=years[yi],center=margin.left+groupWidth*yi+groupWidth/2,innerWidth=Math.min(72,groupWidth*.82),barWidth=Math.max(4,innerWidth/definitions.length);
+    for(let di=0;di<definitions.length;di++){
+      const d=definitions[di];
+      const sum=map.get(year).reduce((total,r)=>{
+        const value=getValue(r,d.key);
+        return typeof value==="number"?total+value:total;
+      },0);
+      const top=sum>=0?y(sum):baseline,bottom=sum>=0?baseline:y(sum);
+      const rect=svgEl("rect",{x:center-innerWidth/2+di*barWidth,y:top,width:barWidth-2,height:Math.max(1,bottom-top),rx:3,fill:d.color,opacity:.92,class:"chart-bar"});
+      bindChartTooltip(rect,String(year),d.label,sum,d.key);
+      svg.appendChild(rect);
+    }
+    const label=svgEl("text",{x:center,y:height-18,"text-anchor":"middle",class:"chart-axis-label"});
+    label.textContent=String(year);
+    svg.appendChild(label);
+  }
+  renderLegend(definitions);
+}
+
+function renderChart(){
+  const svg=document.getElementById("salaryChart");svg.innerHTML="";
+  let records=getRangeRecords(),definitions=getSelectedSeries();
+  const title=document.getElementById("chartTitle");
+  if(state.mode==="annual"){title.textContent=state.language==="sk"?"Ročné priemery":"Annual averages";drawAnnual(records,definitions);}
+  else if(state.mode==="yearly-sums"){title.textContent=state.language==="sk"?"Ročné súčty":"Yearly sums";drawYearlySums(sortRecords(state.records));return;}
+  else{title.textContent=state.language==="sk"?"Mesačný vývoj":"Monthly trend";drawTrend(records,definitions);}
+  renderLegend(definitions);
+}
+
+function renderLegend(definitions){
+  const legend=document.getElementById("chartLegend");legend.innerHTML="";
+  if(!definitions.length){legend.textContent=state.language==="sk"?"Vyberte aspoň jednu sériu.":"Select at least one series.";return;}
+  for(const d of definitions){const item=document.createElement("span");item.className="legend-item";item.innerHTML=`<span class="legend-swatch" style="background:${d.color}"></span><span>${escapeHtml(fieldLabel(d.key))}</span>`;legend.appendChild(item);}
+}
+
+function renderYearList(){
+  const container=document.getElementById("yearList");container.innerHTML="";
+  const years=[...new Set(state.records.map(r=>r.period?.year).filter(Boolean))].sort((a,b)=>b-a);
+  for(const year of years){
+    const records=sortRecords(state.records).filter(r=>r.period?.year===year);
+    const gross=records.map(r=>getValue(r,"salary.gross_hruba_mzda")).filter(v=>typeof v==="number");
+    const transfer=records.map(r=>getValue(r,"salary.net_payment_to_account")).filter(v=>typeof v==="number");
+    const grossAvg=gross.length?gross.reduce((a,b)=>a+b,0)/gross.length:null;
+    const grossSum=gross.length?gross.reduce((a,b)=>a+b,0):null;
+    const transferSum=transfer.length?transfer.reduce((a,b)=>a+b,0):null;
+    const details=document.createElement("details");details.className="year-card";
+    details.open=false;
+    details.innerHTML=`
+      <summary>
+        <span class="year-title">${year}</span>
+        <span class="year-description">${records.length} ${t("availableMonths")}</span>
+        <span class="year-stat"><span>${t("averageGrossYear")}</span><strong>${euro(grossAvg)}</strong></span>
+        <span class="year-stat"><span>${t("grossYearSum")}</span><strong>${euro(grossSum)}</strong></span>
+        <span class="year-stat"><span>${t("transferYearSum")}</span><strong>${euro(transferSum)}</strong></span>
+      </summary>
+      <div class="year-table-wrap">
+        <table class="year-table">
+          <thead><tr>
+            <th>${t("month")}</th><th>${fieldLabel("salary.total_cost_celkova_cena_prace")}</th>
+            <th>${fieldLabel("salary.gross_hruba_mzda")}</th><th>${fieldLabel("salary.net_payment_to_account")}</th>
+            <th>${fieldLabel("salary.net_cista_mzda_before_cuts")}</th><th>${fieldLabel("components.project_premium")}</th>
+            <th>${fieldLabel("components.bonus")}</th><th>${fieldLabel("components.overtime")}</th>
+            <th>${fieldLabel("components.christmas_reward")}</th><th>${fieldLabel("components.other_reward")}</th>
+            <th>${t("leaveBalanceColumn")}</th>
+          </tr></thead><tbody></tbody>
+        </table>
+      </div>`;
+    const tbody=details.querySelector("tbody");
+    for(const record of records){
+      const values=[
+        monthNames[state.language][(record.period?.month||1)-1],
+        getValue(record,"salary.total_cost_celkova_cena_prace"),
+        getValue(record,"salary.gross_hruba_mzda"),
+        getValue(record,"salary.net_payment_to_account"),
+        getValue(record,"salary.net_cista_mzda_before_cuts"),
+        getValue(record,"components.project_premium"),
+        getValue(record,"components.bonus"),
+        getValue(record,"components.overtime"),
+        getValue(record,"components.christmas_reward"),
+        getValue(record,"components.other_reward"),
+        getValue(record,"leave.remaining_days")
+      ];
+      const row=document.createElement("tr");
+      row.innerHTML=values.map((value,index)=>`<td>${index===0?escapeHtml(value):index===10?days(value):euro(value)}</td>`).join("");
+      row.addEventListener("click",()=>openMonthDialog(record));
+      tbody.appendChild(row);
+    }
+    container.appendChild(details);
+  }
+  const cards=[...container.querySelectorAll(".year-card")];
+  const collapseAllButton=document.getElementById("collapseAllButton");
+  if(collapseAllButton)collapseAllButton.textContent=cards.every(card=>!card.open)?t("expandAll"):t("collapseAll");
+}
+
+function detailRow(label,value,unit=null){
+  const rendered=typeof value==="number"?unit==="days"?days(value):euro(value):value==null?"-":String(value);
+  return `<div class="detail-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(rendered)}</strong></div>`;
+}
+async function openFolderPdf(record){
+  if(!state.folderHandle) return;
+  if(!await ensureFolderPermission(true)){
+    showStatus(t("folderPermissionRequired"),"error");
+    return;
+  }
+  try{
+    const pdfDirectory=await getFolderDirectory("pdfs",false);
+    const pdfHandle=await pdfDirectory.getFileHandle(`${periodKey(record)}.pdf`);
+    const file=await pdfHandle.getFile();
+    window.open(URL.createObjectURL(file),"_blank","noopener,noreferrer");
+  }catch(error){
+    console.warn(error);
+    showStatus(`${t("noPdf")} ${error?.message||error}`,"error");
+  }
+}
+
+function openMonthDialog(record){
+  const dialog=document.getElementById("monthDialog");
+  document.getElementById("dialogTitle").textContent=monthLabel(record);
+  document.getElementById("dialogEyebrow").textContent=record.pdf_layout==="historical"?t("monthFormatHistorical"):record.source_pdf||t("monthDetails");
+
+  const pdfButton=record.pdfBlob
+    ? `<button class="pdf-button" id="openPdfButton" type="button">${escapeHtml(t("openPdf"))}</button>`
+    : record.folderPdfAvailable && state.folderHandle
+      ? `<button class="pdf-button" id="openPdfButton" type="button">${escapeHtml(t("openPdf"))}</button>`
+      : `<span class="pdf-unavailable">${escapeHtml(t("noPdf"))}</span>`;
+
+  const salaryRows=Object.entries(record.salary||{}).map(([k,v])=>detailRow(fieldLabel(`salary.${k}`),v)).join("");
+  const componentRows=Object.entries(record.components||{}).map(([k,v])=>detailRow(fieldLabel(`components.${k}`),v)).join("");
+  const deductionRows=Object.entries(record.deductions||{}).map(([k,v])=>detailRow(fieldLabel(`deductions.${k}`),v)).join("");
+  const leaveRows=Object.entries(record.leave||{}).map(([k,v])=>detailRow(fieldLabel(`leave.${k}`),v,"days")).join("");
+  const rawLabels=(record.raw_labels||[]).map(v=>`<li>${escapeHtml(v)}</li>`).join("");
+
+  document.getElementById("dialogContent").innerHTML=`
+    <div class="dialog-actions">${pdfButton}</div>
+    <div class="dialog-grid">
+      <section class="dialog-section"><h4>${t("salarySection")}</h4>${salaryRows||`<div class="empty-state">${t("noEntry")}</div>`}</section>
+      <section class="dialog-section"><h4>${t("componentsSection")}</h4>${componentRows||`<div class="empty-state">${t("noEntry")}</div>`}</section>
+      <section class="dialog-section"><h4>${t("deductionsSection")}</h4>${deductionRows||`<div class="empty-state">${t("noEntry")}</div>`}<h4>${t("leaveSection")}</h4>${leaveRows||`<div class="empty-state">${t("noEntry")}</div>`}</section>
+    </div>
+    ${rawLabels?`<section class="dialog-section"><h4>${t("rawLabels")}</h4><ul class="raw-labels">${rawLabels}</ul></section>`:""}
+    <details class="json-details"><summary>${t("originalJson")}</summary><pre>${escapeHtml(JSON.stringify(toPortableRecord(record),null,2))}</pre></details>`;
+
+  const openPdfButton=document.getElementById("openPdfButton");
+  if(openPdfButton&&record.pdfBlob){openPdfButton.addEventListener("click",()=>window.open(URL.createObjectURL(record.pdfBlob),"_blank","noopener,noreferrer")); }
+  if(openPdfButton&&!record.pdfBlob&&record.folderPdfAvailable){openPdfButton.addEventListener("click",()=>openFolderPdf(record));}
+  dialog.showModal?.();
+}
+
+function applyLanguage(){
+  document.documentElement.lang=state.language;
+  document.title=state.language==="sk"?"Mzdy – browser dashboard":"Salary – browser dashboard";
+  for(const el of document.querySelectorAll("[data-i18n]")){const key=el.dataset.i18n;if(I18N[state.language][key])el.textContent=I18N[state.language][key];}
+  for(const el of document.querySelectorAll("[data-i18n-title]")){
+    const key=el.dataset.i18nTitle;
+    if(I18N[state.language][key])el.title=I18N[state.language][key];
+  }
+  for(const el of document.querySelectorAll("[data-i18n-aria-label]")){
+    const key=el.dataset.i18nAriaLabel;
+    if(I18N[state.language][key])el.setAttribute("aria-label",I18N[state.language][key]);
+  }
+  const loadingText=document.getElementById("loadingText");
+  if(loadingText)loadingText.textContent=t("loading");
+  renderChartTabs();
+  applySidebarCollapsedState();
+  document.getElementById("langSk").classList.toggle("active",state.language==="sk");
+  document.getElementById("langEn").classList.toggle("active",state.language==="en");
+  if(state.records.length){
+    state.series=buildSeries(state.records);
+    renderSeriesControls();
+    renderKpis();
+    renderChart();
+    renderYearList();
+    populateRangeOptions();
+  }else{
+    renderChart();
+  }
+}
+
+function showStatus(text,type=""){
+  const status=document.getElementById("importStatus");
+  status.hidden=false;
+  status.className=`import-status ${type}`;
+  status.textContent=text;
+}
+
+async function refreshData(){
+  const cachedRecords=await dbGetAll();
+  const normalizedRecords=await normalizeCacheRecords(cachedRecords);
+  if(normalizedRecords.length!==cachedRecords.length||normalizedRecords.some((record,index)=>periodKey(record)!==periodKey(cachedRecords[index]))){
+    await dbClear();
+    for(const record of normalizedRecords)await dbPut(record);
+  }
+  state.records=normalizedRecords;
+  state.records=sortRecords(state.records);
+  await updateDataFolderButton();
+  state.series=buildSeries(state.records);
+  const validKeys=new Set(state.series.map(s=>s.key));
+  if(localStorage.getItem(CHART_VISIBLE_SERIES_KEY)===null){
+    if(validKeys.size>0){
+      const defaultSalarySeries=new Set(DEFAULT_SALARY_SERIES);
+      state.selectedSeries=new Set([...validKeys].filter(key=>defaultSalarySeries.has(key)));
+      saveVisibleSeries();
+    }
+  }else{
+    for(const key of [...state.selectedSeries])if(!validKeys.has(key))state.selectedSeries.delete(key);
+    saveVisibleSeries();
+  }
+  if(!state.records.length){
+    document.getElementById("sourceStatus").textContent=state.folderHandle
+      ? `${t("folderName")}: ${state.folderName} | 0`
+      : `${t("folderDataStatus")} | 0`;
+  }else{
+    const years=new Set(state.records.map(r=>r.period?.year).filter(Boolean));
+    const countStatus=t("sourceStatus").replace("{count}",String(state.records.length)).replace("{years}",String(years.size));
+    document.getElementById("sourceStatus").textContent=state.folderHandle
+      ? `${t("folderName")}: ${state.folderName} | ${countStatus}`
+      : `${t("folderDataStatus")} | ${countStatus}`;
+  }
+  populateRangeOptions();
+  renderSeriesControls();
+  renderKpis();
+  renderChart();
+  renderYearList();
+  applyLanguage();
+}
+
+function mergeMissingNumericFields(target,source){
+  if(!target||!source)return false;
+  let changed=false;
+  for(const section of ["salary","components","deductions","leave"]){
+    if(!target[section]||typeof target[section]!=="object")target[section]={};
+    const sourceSection=source[section];
+    if(!sourceSection||typeof sourceSection!=="object")continue;
+    for(const [key,value] of Object.entries(sourceSection)){
+      if((typeof target[section][key]!=="number"||!Number.isFinite(target[section][key]))&&typeof value==="number"&&Number.isFinite(value)){
+        target[section][key]=value;
+        changed=true;
+      }
+    }
+  }
+  return changed;
+}
+
+async function handlePdfFiles(files){
+  if(!files.length){
+    clearLoadingProgress();
+    return;
+  }
+  showStatus(t("pdfLoading"));
+  let success=0;
+  let skipped=0;
+  const eligibleFiles=[...files].filter(file=>file.name.toLowerCase().endsWith(".pdf"));
+  setLoadingProgress(0,eligibleFiles.length);
+  for(let index=0;index<eligibleFiles.length;index++){
+    const file=eligibleFiles[index];
+    if(!file.name.toLowerCase().endsWith(".pdf"))continue;
+    try{
+      const record=await parsePdf(file);
+      record.id=recordId(record);
+      if(!record.id||!isValidMonthlyRecord(record)){skipped++;continue;}
+      const existing=await dbGetAll();
+      const current=existing.find(item=>periodKey(item)===record.id);
+      if(current){
+        let changed=mergeMissingNumericFields(current,record);
+        if(!current.source_pdf&&record.source_pdf){current.source_pdf=record.source_pdf;changed=true;}
+        if(!current.pdf_layout&&record.pdf_layout){current.pdf_layout=record.pdf_layout;changed=true;}
+        if(!current.pdfBlob&&record.pdfBlob instanceof Blob){current.pdfBlob=record.pdfBlob;changed=true;}
+        if(changed){
+          await dbPut(current);
+          if(state.folderHandle)await syncRecordToFolder(current);
+          success++;
+        }else{
+          skipped++;
+        }
+      }else{
+        await dbPut(record);
+        if(state.folderHandle) await syncRecordToFolder(record);
+        success++;
+      }
+    }catch(error){
+      if(error?.code==="NOT_MONTHLY_PAYSLIP"){skipped++;continue;}
+      console.warn(error);
+      const prefix=state.folderHandle?t("folderWriteError"):t("pdfImported");
+      showStatus(`${prefix}: ${error?.message||error}`,"error");
+    }
+    setLoadingProgress(index+1,eligibleFiles.length);
+  }
+  await refreshData();
+  if(success===files.length&&skipped===0){
+    const folderStatus=state.folderHandle?` | ${t("folderWriteOk")}: ${state.folderName}`:"";
+    showStatus(`${t("pdfImported")}: ${success}/${files.length}${folderStatus}`,"success");
+  }else{
+    const details=skipped?` | ${t("pdfSkipped")}: ${skipped}`:"";
+    showStatus(`${t("pdfImported")}: ${success}/${files.length}${details}`,"success");
+  }
+}
+
+async function handleJsonFiles(files){
+  if(!files.length){
+    clearLoadingProgress();
+    return;
+  }
+  let success=0;
+  let skipped=0;
+  const jsonFiles=[...files];
+  setLoadingProgress(0,jsonFiles.length);
+  for(let index=0;index<jsonFiles.length;index++){
+    const file=jsonFiles[index];
+    try{
+      const data=JSON.parse(await file.text());
+      const records=Array.isArray(data)?data:[data];
+      for(let recordIndex=0;recordIndex<records.length;recordIndex++){
+        const record=records[recordIndex];
+        if(!isValidMonthlyRecord(record))continue;
+        record.id=periodKey(record);
+        const existing=await dbGetAll();
+        const current=existing.find(item=>periodKey(item)===record.id);
+        if(current){
+          mergeMissingNumericFields(record,current);
+          if(current.pdfBlob instanceof Blob)record.pdfBlob=current.pdfBlob;
+          record.folderPdfAvailable=current.folderPdfAvailable||record.folderPdfAvailable||record.pdfBlob instanceof Blob;
+          const before=JSON.stringify(toPortableRecord(current));
+          const after=JSON.stringify(toPortableRecord(record));
+          if(before===after){
+            skipped++;
+            continue;
+          }
+        }
+        await dbPut(record);
+        if(state.folderHandle) await syncRecordToFolder(record);
+        success++;
+      }
+    }catch(error){
+      console.warn(error);
+      const prefix=state.folderHandle?t("folderWriteError"):t("jsonImported");
+      showStatus(`${prefix}: ${error?.message||error}`,"error");
+    }
+    setLoadingProgress(index+1,jsonFiles.length);
+  }
+  await refreshData();
+  if(success||skipped){
+    const folderStatus=state.folderHandle?` | ${t("folderWriteOk")}: ${state.folderName}`:"";
+    const details=skipped?` | ${t("pdfSkipped")}: ${skipped}`:"";
+    showStatus(`${t("jsonImported")}: ${success}${details}${folderStatus}`,"success");
+  }
+}
+
+document.getElementById("langSk").addEventListener("click",()=>{state.language="sk";localStorage.setItem("salary-client-language","sk");applyLanguage();});
+document.getElementById("langEn").addEventListener("click",()=>{state.language="en";localStorage.setItem("salary-client-language","en");applyLanguage();});
+document.getElementById("toggleAllSeries").addEventListener("click",()=>{
+  if(state.selectedSeries.size===state.series.length){
+    state.selectedSeries.clear();
+  }else{
+    state.selectedSeries=new Set(state.series.map(s=>s.key));
+  }
+  saveVisibleSeries();
+  renderSeriesControls();
+  renderChart();
+});
+document.getElementById("rangeSelect").addEventListener("change",event=>{state.range=event.target.value;renderChart();});
+document.getElementById("collapseAllButton").addEventListener("click",event=>{
+  const cards=[...document.querySelectorAll(".year-card")],allClosed=cards.every(card=>!card.open);
+  cards.forEach(card=>card.open=allClosed);
+  event.target.textContent=allClosed?t("collapseAll"):t("expandAll");
+});
+document.getElementById("dialogClose").addEventListener("click",()=>document.getElementById("monthDialog").close());
+document.getElementById("monthDialog").addEventListener("click",event=>{if(event.target===event.currentTarget)event.currentTarget.close();});
+
+const pdfInput=document.getElementById("importPdfInput");
+document.getElementById("importPdfButton").addEventListener("click",()=>pdfInput.click());
+pdfInput.addEventListener("change",()=>withLoading(t("pdfLoading"),()=>handlePdfFiles([...pdfInput.files])).finally(()=>pdfInput.value=""));
+const jsonInput=document.getElementById("importJsonInput");
+document.getElementById("importJsonButton").addEventListener("click",()=>jsonInput.click());
+jsonInput.addEventListener("change",()=>withLoading(t("jsonImported"),()=>handleJsonFiles([...jsonInput.files])).finally(()=>jsonInput.value=""));
+document.getElementById("selectDataFolderButton").addEventListener("click",()=>withLoading(t("loading"),()=>selectDataFolder()));
+document.getElementById("syncFolderButton").addEventListener("click",()=>withLoading(t("loading"),()=>syncSelectedFolder()));
+
+const importMenuButton=document.getElementById("importMenuButton");
+const importMenu=document.getElementById("importMenu");
+function setImportMenu(open){
+  importMenu.hidden=!open;
+  importMenuButton.setAttribute("aria-expanded",String(open));
+}
+importMenuButton.addEventListener("click",event=>{
+  event.stopPropagation();
+  setImportMenu(importMenu.hidden);
+});
+document.getElementById("importPdfButton").addEventListener("click",()=>{
+  setImportMenu(false);
+  pdfInput.click();
+});
+document.getElementById("importJsonButton").addEventListener("click",()=>{
+  setImportMenu(false);
+  jsonInput.click();
+});
+document.addEventListener("click",event=>{
+  if(!event.target.closest(".header-import"))setImportMenu(false);
+});
+document.addEventListener("keydown",event=>{
+  if(event.key==="Escape")setImportMenu(false);
+});
+document.getElementById("sidebarToggleButton").addEventListener("click",toggleSidebar);
+
+async function initializeApp(){
+  const startupWatchdog=setTimeout(()=>{
+    hideLoading();
+    showStatus(t("startupTimeout"),"error");
+  },15000);
+  try{
+    await withLoading(t("loading"),async()=>{
+      applyLanguage();
+      applySidebarCollapsedState();
+      await initializeDataFolder();
+      await refreshData();
+    });
+    if(location.protocol==="file:"){
+      showStatus(t("fileOriginWarning"),"error");
+    }
+  }catch(error){
+    console.error("App startup failed",error);
+    hideLoading();
+    showStatus(`${t("startupError")}: ${error?.message||error}`,"error");
+  }finally{
+    clearTimeout(startupWatchdog);
+  }
+}
+
+initializeApp();
