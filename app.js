@@ -31,7 +31,7 @@ const I18N = {
   sk: {
     brandEyebrow: "Osobné financie", brandTitle: "Mzdy",
     seriesTitle: "Graf – série", selectAll: "Vybrať všetko", clearAll: "Zrušiť všetko",
-    storageLabel: "Lokálne úložisko", importData: "Importovať", importPdf: "Importovať PDF", importJson: "Importovať JSON",
+    storageLabel: "Lokálne úložisko", importData: "Importovať", importPdf: "Importovať PDF", importJson: "Importovať JSON", importManually: "Zadať ručne",
     payslipEyebrow: "Výplatné pásky", pageTitle: "Prehľad miezd a odmien",
     period: "Obdobie", rangeAll: "Všetky záznamy", range12: "Posledných 12 mesiacov",
     range36: "Posledných 36 mesiacov", latestMonth: "Najnovší mesiac", grossSalary: "Hrubá mzda",
@@ -104,11 +104,33 @@ const I18N = {
     matchedSummary: "Ak by vaša mzda od roku {base} rástla len s infláciou, v roku {last} by bola {matched}. Skutočná je {actual} ({diff}).",
     realSummary: "V cenách roku {last}: {base} {realBase} → {last} {realLast} ({pct} reálne).",
     inflationChainBroken: "Pre niektoré roky chýbajú údaje o inflácii, preto je porovnanie skrátené.",
+    manualEntryEyebrow: "Ručný import",
+    manualEntryTitle: "Pridať mesačný záznam",
+    manualYear: "Rok",
+    manualMonth: "Mesiac",
+    attachPdf: "Priložiť PDF",
+    removePdf: "Odstrániť PDF",
+    noPdfAttached: "Žiadny PDF nie je priložený",
+    pdfAttached: "Priložený PDF",
+    manualSave: "Uložiť",
+    manualNext: "Ďalší",
+    manualAddField: "Pridať vlastné pole",
+    manualFieldName: "Názov poľa",
+    manualFieldValue: "Hodnota",
+    manualPeriodInvalid: "Zadajte platný rok a mesiac.",
+    manualRecordSaved: "Mesačný záznam bol uložený",
+    manualRecordReplaced: "Mesačný záznam bol nahradený",
+    manualReplaceConfirm: "Pre obdobie {period} už existuje záznam. Chcete ho nahradiť?",
+    manualSaveCanceled: "Ukladanie bolo zrušené.",
+    manualNextSaved: "Záznam bol uložený. Otvára sa nasledujúci mesiac.",
+    manualPdfRemoved: "Priložený PDF bude odstránený.",
+    employeeSectionManual: "Zamestnanec",
+    customFieldRemove: "Odstrániť pole",
   },
   en: {
     brandEyebrow: "Personal finance", brandTitle: "Salary",
     seriesTitle: "Chart series", selectAll: "Select all", clearAll: "Clear all",
-    storageLabel: "Local storage", importData: "Import", importPdf: "Import PDF", importJson: "Import JSON",
+    storageLabel: "Local storage", importData: "Import", importPdf: "Import PDF", importJson: "Import JSON", importManually: "Enter manually",
     payslipEyebrow: "Payslips", pageTitle: "Salary and rewards overview",
     period: "Period", rangeAll: "All records", range12: "Latest 12 months",
     range36: "Latest 36 months", latestMonth: "Latest month", grossSalary: "Gross salary",
@@ -182,6 +204,28 @@ const I18N = {
     matchedSummary: "If your salary had only kept pace with inflation since {base}, in {last} it would be {matched}. It actually is {actual} ({diff}).",
     realSummary: "In {last} prices: {base} {realBase} → {last} {realLast} ({pct} real).",
     inflationChainBroken: "Inflation data is missing for some years, so the comparison is cut short.",
+    manualEntryEyebrow: "Manual import",
+    manualEntryTitle: "Add monthly record",
+    manualYear: "Year",
+    manualMonth: "Month",
+    attachPdf: "Attach PDF",
+    removePdf: "Remove PDF",
+    noPdfAttached: "No PDF attached",
+    pdfAttached: "Attached PDF",
+    manualSave: "Save",
+    manualNext: "Next",
+    manualAddField: "Add custom field",
+    manualFieldName: "Field name",
+    manualFieldValue: "Value",
+    manualPeriodInvalid: "Enter a valid year and month.",
+    manualRecordSaved: "Monthly record saved",
+    manualRecordReplaced: "Monthly record replaced",
+    manualReplaceConfirm: "A record already exists for {period}. Replace it?",
+    manualSaveCanceled: "Saving was canceled.",
+    manualNextSaved: "Record saved. Opening the next month.",
+    manualPdfRemoved: "The attached PDF will be removed.",
+    employeeSectionManual: "Employee",
+    customFieldRemove: "Remove field",
   }
 };
 
@@ -217,6 +261,61 @@ const monthNames = {
   en:["January","February","March","April","May","June","July","August","September","October","November","December"]
 };
 
+const MANUAL_FIELD_SECTIONS = [
+  {
+    key:"employee",
+    i18n:"employeeSectionManual",
+    fields:[
+      {key:"personnel_number",type:"text"},
+      {key:"name",type:"text"}
+    ]
+  },
+  {
+    key:"salary",
+    i18n:"salarySection",
+    fields:[
+      {key:"gross_hruba_mzda",labelKey:"salary.gross_hruba_mzda",type:"number",unit:"euro"},
+      {key:"net_cista_mzda_before_cuts",labelKey:"salary.net_cista_mzda_before_cuts",type:"number",unit:"euro"},
+      {key:"net_payment_to_account",labelKey:"salary.net_payment_to_account",type:"number",unit:"euro"},
+      {key:"total_cost_celkova_cena_prace",labelKey:"salary.total_cost_celkova_cena_prace",type:"number",unit:"euro"}
+    ]
+  },
+  {
+    key:"components",
+    i18n:"componentsSection",
+    fields:[
+      {key:"project_premium",labelKey:"components.project_premium",type:"number",unit:"euro"},
+      {key:"bonus",labelKey:"components.bonus",type:"number",unit:"euro"},
+      {key:"overtime",labelKey:"components.overtime",type:"number",unit:"euro"},
+      {key:"christmas_reward",labelKey:"components.christmas_reward",type:"number",unit:"euro"},
+      {key:"other_reward",labelKey:"components.other_reward",type:"number",unit:"euro"}
+    ]
+  },
+  {
+    key:"deductions",
+    i18n:"deductionsSection",
+    fields:[
+      {key:"mip_shares",labelKey:"deductions.mip_shares",type:"number",unit:"euro"},
+      {key:"canteen_meal_allowance",labelKey:"deductions.canteen_meal_allowance",type:"number",unit:"euro"},
+      {key:"dds_employee",labelKey:"deductions.dds_employee",type:"number",unit:"euro"},
+      {key:"dds_employer",labelKey:"deductions.dds_employer",type:"number",unit:"euro"}
+    ]
+  },
+  {
+    key:"leave",
+    i18n:"leaveSection",
+    fields:[
+      {key:"remaining_days",labelKey:"leave.remaining_days",type:"number",unit:"days"},
+      {key:"entitlement_days",labelKey:"leave.entitlement_days",type:"number",unit:"days"},
+      {key:"used_days",labelKey:"leave.used_days",type:"number",unit:"days"},
+      {key:"carried_over_days",labelKey:"leave.carried_over_days",type:"number",unit:"days"},
+      {key:"adjustment_days",labelKey:"leave.adjustment_days",type:"number",unit:"days"},
+      {key:"reduced_days",labelKey:"leave.reduced_days",type:"number",unit:"days"},
+      {key:"total_remaining_days",labelKey:"leave.total_remaining_days",type:"number",unit:"days"}
+    ]
+  }
+];
+
 const state = {
   language: localStorage.getItem("salary-client-language") === "en" ? "en" : "sk",
   records: [],
@@ -229,7 +328,11 @@ const state = {
   mode:getStoredChartMode(),
   range:"all",
   inflation:{annual:{},provisional:null,fetchedAt:null,status:"idle"},
-  inflationView:INFLATION_VIEWS.includes(localStorage.getItem(INFLATION_VIEW_KEY))?localStorage.getItem(INFLATION_VIEW_KEY):"growth"
+  inflationView:INFLATION_VIEWS.includes(localStorage.getItem(INFLATION_VIEW_KEY))?localStorage.getItem(INFLATION_VIEW_KEY):"growth",
+  manualPdfBlob:null,
+  manualPdfName:"",
+  manualPdfRemoved:false,
+  manualPdfIsNew:false
 };
 
 function getStoredChartMode(){
@@ -2034,6 +2137,412 @@ async function openFolderPdf(record){
   }
 }
 
+let manualExistingRecord=null;
+
+function manualFieldLabel(sectionKey,field){
+  if(field.labelKey)return fieldLabel(field.labelKey);
+  if(sectionKey==="employee"){
+    return field.key==="personnel_number"
+      ? (state.language==="sk"?"Osobné číslo":"Personnel number")
+      : (state.language==="sk"?"Meno":"Name");
+  }
+  return fieldLabel(`${sectionKey}.${field.key}`);
+}
+
+function populateManualMonths(selectedMonth){
+  const select=document.getElementById("manualMonth");
+  if(!select)return;
+  select.innerHTML="";
+  for(let month=1;month<=12;month++){
+    const option=document.createElement("option");
+    option.value=String(month);
+    option.textContent=monthNames[state.language][month-1];
+    option.selected=month===Number(selectedMonth);
+    select.appendChild(option);
+  }
+}
+
+function updateManualPdfAttachment(){
+  const name=document.getElementById("manualPdfName");
+  const remove=document.getElementById("manualRemovePdf");
+  if(!name)return;
+  if(state.manualPdfRemoved){
+    name.textContent=t("noPdfAttached");
+  }else if(state.manualPdfName){
+    name.textContent=`${t("pdfAttached")}: ${state.manualPdfName}`;
+  }else{
+    name.textContent=t("noPdfAttached");
+  }
+  if(remove)remove.hidden=state.manualPdfRemoved||!state.manualPdfName;
+}
+
+function addManualCustomRow(sectionKey,name="",value="",inputType=null,fieldListOverride=null){
+  const list=fieldListOverride||document.querySelector(`.manual-field-list[data-manual-section="${sectionKey}"]`);
+  if(!list)return;
+  const row=document.createElement("div");
+  row.className="manual-custom-row";
+  row.dataset.manualCustomRow="true";
+
+  const nameInput=document.createElement("input");
+  nameInput.type="text";
+  nameInput.dataset.manualCustomName="true";
+  nameInput.placeholder=t("manualFieldName");
+  nameInput.value=name;
+
+  const valueInput=document.createElement("input");
+  valueInput.dataset.manualCustomValue="true";
+  valueInput.placeholder=t("manualFieldValue");
+  valueInput.value=typeof value==="number"&&Number.isFinite(value)?String(value):value==null?"":String(value);
+  if(inputType==="number"||typeof value==="number"){
+    valueInput.type="number";
+    valueInput.step="0.01";
+  }else{
+    valueInput.type="text";
+  }
+
+  const removeButton=document.createElement("button");
+  removeButton.type="button";
+  removeButton.className="manual-custom-remove";
+  removeButton.title=t("customFieldRemove");
+  removeButton.setAttribute("aria-label",t("customFieldRemove"));
+  removeButton.textContent="\u00d7";
+  removeButton.addEventListener("click",()=>row.remove());
+
+  row.append(nameInput,valueInput,removeButton);
+  list.appendChild(row);
+}
+
+function renderManualSections(record){
+  const container=document.getElementById("manualSections");
+  if(!container)return;
+  container.innerHTML="";
+
+  for(const section of MANUAL_FIELD_SECTIONS){
+    const sectionElement=document.createElement("section");
+    sectionElement.className="manual-section";
+    const heading=document.createElement("h4");
+    const headingText=document.createElement("span");
+    headingText.textContent=t(section.i18n);
+    const addButton=document.createElement("button");
+    addButton.type="button";
+    addButton.className="manual-add-field";
+    addButton.textContent=t("manualAddField");
+    addButton.addEventListener("click",()=>{
+      addManualCustomRow(section.key,"","",["salary","components","deductions","leave"].includes(section.key)?"number":"text",fieldList);
+    });
+    heading.append(headingText,addButton);
+
+    const fieldList=document.createElement("div");
+    fieldList.className="manual-field-list";
+    fieldList.dataset.manualSection=section.key;
+
+    for(const field of section.fields){
+      const label=document.createElement("label");
+      label.className="manual-field";
+      const labelText=document.createElement("span");
+      labelText.textContent=manualFieldLabel(section.key,field);
+      const input=document.createElement("input");
+      input.dataset.manualSection=section.key;
+      input.dataset.manualKey=field.key;
+      if(field.type==="number"){
+        input.type="number";
+        input.step="0.01";
+        input.inputMode="decimal";
+      }else{
+        input.type="text";
+      }
+      const existingValue=record?.[section.key]?.[field.key];
+      input.value=typeof existingValue==="number"&&Number.isFinite(existingValue)||typeof existingValue==="string"?String(existingValue):"";
+      label.append(labelText,input);
+      fieldList.appendChild(label);
+    }
+
+    const knownKeys=new Set(section.fields.map(field=>field.key));
+    for(const [key,value] of Object.entries(record?.[section.key]||{})){
+      if(knownKeys.has(key))continue;
+      addManualCustomRow(section.key,key,value,["salary","components","deductions","leave"].includes(section.key)&&typeof value==="number"?"number":"text",fieldList);
+    }
+
+    sectionElement.append(heading,fieldList);
+    container.appendChild(sectionElement);
+  }
+}
+
+async function openManualDialog(year=null,month=null){
+  const records=await dbGetAll();
+  const now=new Date();
+  const selectedYear=Number(year||now.getFullYear());
+  const selectedMonth=Number(month||now.getMonth()+1);
+  const key=`${selectedYear}-${String(selectedMonth).padStart(2,"0")}`;
+  const existing=records.find(record=>periodKey(record)===key)||null;
+  manualExistingRecord=existing;
+
+  populateManualMonths(selectedMonth);
+  document.getElementById("manualYear").value=String(selectedYear);
+  document.getElementById("manualYear").setCustomValidity("");
+
+  state.manualPdfBlob=existing?.pdfBlob instanceof Blob?existing.pdfBlob:null;
+  state.manualPdfName=existing?.source_pdf||existing?.pdfBlob?.name||"";
+  if(!state.manualPdfName&&existing?.folderPdfAvailable)state.manualPdfName=`${key}.pdf`;
+  state.manualPdfRemoved=false;
+  state.manualPdfIsNew=false;
+  updateManualPdfAttachment();
+  renderManualSections(existing);
+
+  const dialog=document.getElementById("manualDialog");
+  if(!dialog.open){
+    if(typeof dialog.showModal==="function")dialog.showModal();
+    else dialog.setAttribute("open","");
+  }
+
+  if(state.folderHandle&&existing?.folderPdfAvailable&&!state.manualPdfBlob){
+    try{
+      if(await ensureFolderPermission(false)){
+        const pdfDirectory=await getFolderDirectory("pdfs",false);
+        const pdfHandle=await pdfDirectory.getFileHandle(`${key}.pdf`);
+        state.manualPdfBlob=await pdfHandle.getFile();
+        state.manualPdfName=state.manualPdfBlob.name||`${key}.pdf`;
+        updateManualPdfAttachment();
+      }
+    }catch(error){
+      if(error?.name!=="NotFoundError")console.warn(error);
+    }
+  }
+
+  document.getElementById("manualYear").focus();
+}
+
+function parseManualNumber(value){
+  const text=String(value??"").trim();
+  if(!text)return null;
+  const cleaned=text.replace(/\u00a0/g,"").replace(/\s/g,"").replace(",",".");
+  const number=Number(cleaned);
+  return Number.isFinite(number)?number:null;
+}
+
+function normalizeManualCustomKey(name){
+  const trimmed=String(name||"").trim();
+  if(!trimmed)return null;
+  if(/^[A-Za-z_][A-Za-z0-9_]*$/.test(trimmed))return trimmed;
+  const normalized=trimmed.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()
+    .replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"");
+  if(!normalized)return null;
+  return /^[0-9]/.test(normalized)?`field_${normalized}`:normalized;
+}
+
+async function findManualExistingRecord(key){
+  const records=await dbGetAll();
+  const cached=records.find(record=>periodKey(record)===key)||null;
+  let folderJsonExists=false;
+
+  if(state.folderHandle){
+    try{
+      if(await ensureFolderPermission(false)){
+        const recordsDirectory=await getFolderDirectory("records",false);
+        await recordsDirectory.getFileHandle(`${key}.json`);
+        folderJsonExists=true;
+      }
+    }catch(error){
+      if(error?.name!=="NotFoundError")console.warn(error);
+    }
+  }
+
+  return {cached,folderJsonExists,existing:cached||folderJsonExists};
+}
+
+async function removeManualFolderPdf(key){
+  if(!state.manualPdfRemoved||!state.folderHandle)return;
+  if(!await ensureFolderPermission(false))throw new Error(t("folderPermissionRequired"));
+  try{
+    const pdfDirectory=await getFolderDirectory("pdfs",false);
+    await pdfDirectory.removeEntry(`${key}.pdf`);
+  }catch(error){
+    if(error?.name!=="NotFoundError")throw error;
+  }
+}
+
+function downloadManualJson(record){
+  const portable=toPortableRecord(record);
+  const blob=new Blob([JSON.stringify(portable,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement("a");
+  link.href=url;
+  link.download=`${periodKey(record)}.json`;
+  link.hidden=true;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+function collectManualRecord(){
+  const yearInput=document.getElementById("manualYear");
+  const monthInput=document.getElementById("manualMonth");
+  const year=Number(yearInput.value);
+  const month=Number(monthInput.value);
+  if(!Number.isInteger(year)||year<1990||year>2100||!Number.isInteger(month)||month<1||month>12){
+    yearInput.setCustomValidity(t("manualPeriodInvalid"));
+    showStatus(t("manualPeriodInvalid"),"error");
+    yearInput.reportValidity();
+    return null;
+  }
+  yearInput.setCustomValidity("");
+
+  const key=`${year}-${String(month).padStart(2,"0")}`;
+  const record={
+    id:key,
+    document_type:"monthly_payslip",
+    source_pdf:null,
+    pdf_layout:"manual",
+    period:{
+      year,
+      month,
+      month_name:monthNames.sk[month-1]
+    },
+    employee:{},
+    salary:{},
+    components:{},
+    deductions:{},
+    leave:{},
+    raw_labels:[]
+  };
+
+  for(const section of MANUAL_FIELD_SECTIONS){
+    for(const field of section.fields){
+      const input=document.querySelector(`[data-manual-section="${section.key}"][data-manual-key="${field.key}"]`);
+      if(!input)continue;
+      const text=String(input.value??"").trim();
+      if(!text)continue;
+      if(field.type==="number"){
+        const number=parseManualNumber(text);
+        if(number===null){
+          input.focus();
+          showStatus(t("manualPeriodInvalid"),"error");
+          return null;
+        }
+        record[section.key][field.key]=number;
+      }else{
+        record[section.key][field.key]=text;
+      }
+    }
+
+    const customRows=document.querySelectorAll(`.manual-field-list[data-manual-section="${section.key}"] .manual-custom-row`);
+    const seen=new Set();
+    for(const row of customRows){
+      const nameInput=row.querySelector("[data-manual-custom-name]");
+      const valueInput=row.querySelector("[data-manual-custom-value]");
+      if(!nameInput||!valueInput)continue;
+      const name=String(nameInput.value||"").trim();
+      const value=String(valueInput.value??"").trim();
+      if(!name&&!value)continue;
+      if(!name){
+        nameInput.focus();
+        showStatus(t("manualFieldName"),"error");
+        return null;
+      }
+      const customKey=normalizeManualCustomKey(name);
+      if(!customKey){
+        nameInput.focus();
+        showStatus(t("manualFieldName"),"error");
+        return null;
+      }
+      if(seen.has(customKey)||section.fields.some(field=>field.key===customKey)){
+        nameInput.focus();
+        showStatus(t("manualFieldName"),"error");
+        return null;
+      }
+      seen.add(customKey);
+      if(!value)continue;
+
+      if(["salary","components","deductions","leave"].includes(section.key)){
+        const number=parseManualNumber(value);
+        if(number===null){
+          valueInput.focus();
+          showStatus(t("manualPeriodInvalid"),"error");
+          return null;
+        }
+        record[section.key][customKey]=number;
+      }else{
+        record[section.key][customKey]=value;
+      }
+    }
+  }
+
+  if(manualExistingRecord&&periodKey(manualExistingRecord)===key&&manualExistingRecord.raw_labels?.length){
+    record.raw_labels=[...manualExistingRecord.raw_labels];
+  }
+
+  if(!state.manualPdfRemoved&&state.manualPdfIsNew&&state.manualPdfBlob instanceof Blob){
+    record.pdfBlob=state.manualPdfBlob;
+    record.source_pdf=state.manualPdfName||state.manualPdfBlob.name||null;
+  }else if(!state.manualPdfRemoved&&manualExistingRecord&&periodKey(manualExistingRecord)===key){
+    if(state.manualPdfBlob instanceof Blob){
+      record.pdfBlob=state.manualPdfBlob;
+      record.source_pdf=state.manualPdfName||state.manualPdfBlob.name||null;
+    }else if(manualExistingRecord.source_pdf){
+      record.source_pdf=manualExistingRecord.source_pdf;
+    }
+  }
+  record.folderPdfAvailable=!state.manualPdfRemoved&&Boolean(
+    record.pdfBlob instanceof Blob||(
+      manualExistingRecord&&periodKey(manualExistingRecord)===key&&manualExistingRecord.folderPdfAvailable
+    )
+  );
+
+  return record;
+}
+
+async function saveManualRecord(closeAfterSave){
+  const record=collectManualRecord();
+  if(!record)return false;
+
+  const key=periodKey(record);
+  const existingInfo=await findManualExistingRecord(key);
+  if(existingInfo.existing){
+    const period=monthLabel(record);
+    if(!window.confirm(t("manualReplaceConfirm").replace("{period}",period))){
+      showStatus(t("manualSaveCanceled"),"success");
+      return false;
+    }
+  }
+
+  if(!state.manualPdfRemoved&&existingInfo.cached&&!state.manualPdfIsNew){
+    if(existingInfo.cached.raw_labels?.length&&!record.raw_labels?.length){
+      record.raw_labels=[...existingInfo.cached.raw_labels];
+    }
+    if(existingInfo.cached.pdfBlob instanceof Blob&&!record.pdfBlob){
+      record.pdfBlob=existingInfo.cached.pdfBlob;
+      record.source_pdf=existingInfo.cached.source_pdf||existingInfo.cached.pdfBlob.name||record.source_pdf||null;
+    }else if(existingInfo.cached.source_pdf&&!record.source_pdf){
+      record.source_pdf=existingInfo.cached.source_pdf;
+    }
+    if(existingInfo.cached.folderPdfAvailable){
+      record.folderPdfAvailable=true;
+    }
+  }
+
+  try{
+    await removeManualFolderPdf(key);
+    await dbPut(record);
+    if(state.folderHandle){
+      await syncRecordToFolder(record);
+    }else{
+      downloadManualJson(record);
+    }
+    await refreshData();
+  }catch(error){
+    console.error(error);
+    showStatus(`${t("folderWriteError")}: ${error?.message||error}`,"error");
+    return false;
+  }
+
+  if(closeAfterSave){
+    document.getElementById("manualDialog").close();
+  }
+  showStatus(existingInfo.existing?t("manualRecordReplaced"):t("manualRecordSaved"),"success");
+  return true;
+}
+
 function markdownInline(value){
   let html=escapeHtml(value);
   html=html.replace(/`([^`]+)`/g,"<code>$1</code>");
@@ -2208,6 +2717,36 @@ function applyLanguage(){
   }
   const loadingText=document.getElementById("loadingText");
   if(loadingText)loadingText.textContent=t("loading");
+  const manualDialog=document.getElementById("manualDialog");
+  if(manualDialog?.open){
+    const selectedMonth=document.getElementById("manualMonth").value;
+    populateManualMonths(selectedMonth);
+    updateManualPdfAttachment();
+    const sectionElements=[...document.querySelectorAll("#manualSections .manual-section")];
+    sectionElements.forEach((sectionElement,index)=>{
+      const section=MANUAL_FIELD_SECTIONS[index];
+      if(!section)return;
+      const headingText=sectionElement.querySelector("h4>span");
+      if(headingText)headingText.textContent=t(section.i18n);
+      const addButton=sectionElement.querySelector(".manual-add-field");
+      if(addButton)addButton.textContent=t("manualAddField");
+      for(const field of section.fields){
+        const input=sectionElement.querySelector(`[data-manual-section="${section.key}"][data-manual-key="${field.key}"]`);
+        const labelText=input?.closest(".manual-field")?.querySelector("span");
+        if(labelText)labelText.textContent=manualFieldLabel(section.key,field);
+      }
+      for(const nameInput of sectionElement.querySelectorAll("[data-manual-custom-name]")){
+        nameInput.placeholder=t("manualFieldName");
+      }
+      for(const valueInput of sectionElement.querySelectorAll("[data-manual-custom-value]")){
+        valueInput.placeholder=t("manualFieldValue");
+      }
+      for(const removeButton of sectionElement.querySelectorAll(".manual-custom-remove")){
+        removeButton.title=t("customFieldRemove");
+        removeButton.setAttribute("aria-label",t("customFieldRemove"));
+      }
+    });
+  }
   renderChartTabs();
   applySidebarCollapsedState();
   document.getElementById("langSk").classList.toggle("active",state.language==="sk");
@@ -2413,6 +2952,8 @@ document.getElementById("collapseAllButton").addEventListener("click",event=>{
 });
 document.getElementById("dialogClose").addEventListener("click",()=>document.getElementById("monthDialog").close());
 document.getElementById("monthDialog").addEventListener("click",event=>{if(event.target===event.currentTarget)event.currentTarget.close();});
+document.getElementById("manualDialogClose").addEventListener("click",()=>document.getElementById("manualDialog").close());
+document.getElementById("manualDialog").addEventListener("click",event=>{if(event.target===event.currentTarget)event.currentTarget.close();});
 document.getElementById("brandButton").addEventListener("click",openReadmeDialog);
 document.getElementById("readmeDialogClose").addEventListener("click",()=>document.getElementById("readmeDialog").close());
 document.getElementById("readmeDialog").addEventListener("click",event=>{if(event.target===event.currentTarget)event.currentTarget.close();});
@@ -2423,6 +2964,57 @@ pdfInput.addEventListener("change",()=>withLoading(t("pdfLoading"),()=>handlePdf
 const jsonInput=document.getElementById("importJsonInput");
 document.getElementById("importJsonButton").addEventListener("click",()=>jsonInput.click());
 jsonInput.addEventListener("change",()=>withLoading(t("jsonImported"),()=>handleJsonFiles([...jsonInput.files])).finally(()=>jsonInput.value=""));
+const manualPdfInput=document.getElementById("manualPdfInput");
+document.getElementById("manualAttachPdf").addEventListener("click",()=>{
+  manualPdfInput.value="";
+  manualPdfInput.click();
+});
+manualPdfInput.addEventListener("change",()=>{
+  const file=[...manualPdfInput.files].find(item=>item.type==="application/pdf"||item.name.toLowerCase().endsWith(".pdf"));
+  if(file){
+    state.manualPdfBlob=file;
+    state.manualPdfName=file.name;
+    state.manualPdfRemoved=false;
+    state.manualPdfIsNew=true;
+    updateManualPdfAttachment();
+  }
+  manualPdfInput.value="";
+});
+document.getElementById("manualRemovePdf").addEventListener("click",()=>{
+  state.manualPdfBlob=null;
+  state.manualPdfName="";
+  state.manualPdfRemoved=true;
+  state.manualPdfIsNew=false;
+  updateManualPdfAttachment();
+});
+document.getElementById("manualYear").addEventListener("change",()=>{
+  const year=Number(document.getElementById("manualYear").value);
+  const month=Number(document.getElementById("manualMonth").value);
+  if(Number.isInteger(year)&&year>=1990&&year<=2100&&Number.isInteger(month)&&month>=1&&month<=12){
+    void openManualDialog(year,month);
+  }
+});
+document.getElementById("manualMonth").addEventListener("change",()=>{
+  const year=Number(document.getElementById("manualYear").value);
+  const month=Number(document.getElementById("manualMonth").value);
+  if(Number.isInteger(year)&&year>=1990&&year<=2100&&Number.isInteger(month)&&month>=1&&month<=12){
+    void openManualDialog(year,month);
+  }
+});
+document.getElementById("manualForm").addEventListener("submit",async event=>{
+  event.preventDefault();
+  await saveManualRecord(true);
+});
+document.getElementById("manualNextButton").addEventListener("click",async()=>{
+  const year=Number(document.getElementById("manualYear").value);
+  const month=Number(document.getElementById("manualMonth").value);
+  if(!await saveManualRecord(false))return;
+  let nextMonth=month+1,nextYear=year;
+  if(nextMonth>12){nextMonth=1;nextYear+=1;}
+  if(nextYear>2100)return;
+  await openManualDialog(nextYear,nextMonth);
+  showStatus(t("manualNextSaved"),"success");
+});
 document.getElementById("selectDataFolderButton").addEventListener("click",()=>withLoading(t("loading"),()=>selectDataFolder()));
 document.getElementById("syncFolderButton").addEventListener("click",()=>withLoading(t("loading"),()=>syncSelectedFolder()));
 
@@ -2443,6 +3035,10 @@ document.getElementById("importPdfButton").addEventListener("click",()=>{
 document.getElementById("importJsonButton").addEventListener("click",()=>{
   setImportMenu(false);
   jsonInput.click();
+});
+document.getElementById("importManualButton").addEventListener("click",()=>{
+  setImportMenu(false);
+  void openManualDialog();
 });
 document.addEventListener("click",event=>{
   if(!event.target.closest(".header-import"))setImportMenu(false);

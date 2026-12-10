@@ -2,6 +2,19 @@
 
 This project is a CLIENT-ONLY web application.
 
+## Screenshots
+
+The salary values and graph data in these screenshots are mocked for
+demonstration purposes.
+
+### Salary overview
+
+![Mocked salary dashboard overview](docs/screenshots/salary-overview.png)
+
+### Salary and inflation
+
+![Mocked salary dashboard with inflation comparison](docs/screenshots/salary-inflation.png)
+
 ## Requirements
 
 - Chrome or Edge for direct local-folder storage.
@@ -23,6 +36,21 @@ https://gabrielbukor.github.io/SallaryFinances/
 The upper header stays sticky while its height is at most 20% of the visible
 browser viewport. Taller headers scroll with the page. This adjusts automatically
 when the viewport or header size changes.
+
+## Manual import
+
+Choose **Import > Enter manually** to open the monthly entry dialog.
+
+- Select the year and month.
+- Edit or add salary, component, deduction, leave, employee, and custom fields.
+- Use **Attach PDF** to attach a PDF to the same monthly record.
+- **Save** stores the record and closes the dialog.
+- **Next** stores the record and opens the following month in the same dialog.
+
+Saving over an existing month asks for confirmation before replacing it. With
+a selected Data folder, records are written to `records/YYYY-MM.json` and PDFs
+to `pdfs/YYYY-MM.pdf`. Without a selected folder, Save keeps the record in the
+browser and downloads `YYYY-MM.json`.
 
 ## Data storage
 

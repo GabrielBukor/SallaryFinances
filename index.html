@@ -62,6 +62,7 @@
             <div id="importMenu" class="import-menu" role="menu" hidden>
               <button id="importPdfButton" type="button" role="menuitem" data-i18n="importPdf">Importovať PDF</button>
               <button id="importJsonButton" type="button" role="menuitem" data-i18n="importJson">Importovať JSON</button>
+              <button id="importManualButton" type="button" role="menuitem" data-i18n="importManually">Zadať ručne</button>
             </div>
           </div>
           <button id="syncFolderButton" class="header-sync-button" type="button" aria-label="Synchronize Data folder" data-i18n-aria-label="syncTooltip" data-i18n-title="syncTooltip" title="Read the selected Data folder and update the browser cache">
@@ -79,6 +80,7 @@
         </div>
         <input id="importPdfInput" type="file" accept=".pdf,application/pdf" multiple hidden>
         <input id="importJsonInput" type="file" accept=".json,application/json" multiple hidden>
+        <input id="manualPdfInput" type="file" accept=".pdf,application/pdf" hidden>
         <div class="topbar-controls">
           <button id="installAppButton" class="header-install-button" type="button" data-i18n="installApp" data-i18n-title="installAppTooltip" title="Install app" hidden>Install app</button>
           <button id="selectDataFolderButton" class="header-select-button" type="button" data-i18n="selectDataFolder" data-i18n-title="selectFolderTooltip" title="Choose the folder that will store your salary records and PDF files" hidden>Select Folder</button>
@@ -171,6 +173,40 @@
       <button id="dialogClose" class="icon-button" type="button" aria-label="Zavrieť">&times;</button>
     </div>
     <div id="dialogContent" class="dialog-content"></div>
+  </dialog>
+
+  <dialog id="manualDialog" class="manual-dialog">
+    <form id="manualForm" novalidate>
+      <div class="dialog-header">
+        <div>
+          <p class="eyebrow" data-i18n="manualEntryEyebrow">Ručný import</p>
+          <h3 id="manualDialogTitle" data-i18n="manualEntryTitle">Pridať mesačný záznam</h3>
+        </div>
+        <button id="manualDialogClose" class="icon-button" type="button" aria-label="Zavrieť" data-i18n-aria-label="closeDialog">&times;</button>
+      </div>
+      <div class="dialog-content manual-dialog-content">
+        <div class="manual-period-grid">
+          <label class="manual-field">
+            <span data-i18n="manualYear">Rok</span>
+            <input id="manualYear" type="number" min="1990" max="2100" required>
+          </label>
+          <label class="manual-field">
+            <span data-i18n="manualMonth">Mesiac</span>
+            <select id="manualMonth" required></select>
+          </label>
+        </div>
+        <div class="manual-attachment-row">
+          <button id="manualAttachPdf" class="manual-secondary-button" type="button" data-i18n="attachPdf">Priložiť PDF</button>
+          <span id="manualPdfName" class="manual-pdf-name" data-i18n="noPdfAttached">Žiadny PDF nie je priložený</span>
+          <button id="manualRemovePdf" class="manual-remove-pdf" type="button" data-i18n="removePdf" hidden>Odstrániť PDF</button>
+        </div>
+        <div id="manualSections" class="manual-section-grid"></div>
+      </div>
+      <div class="manual-dialog-actions">
+        <button id="manualSaveButton" class="manual-primary-button" type="submit" data-i18n="manualSave">Uložiť</button>
+        <button id="manualNextButton" class="manual-primary-button manual-next-button" type="button" data-i18n="manualNext">Ďalší</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="readmeDialog" class="readme-dialog">
