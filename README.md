@@ -77,3 +77,41 @@ when it is offered. Browser support and site settings can still revoke access
 when site data is cleared or browser permissions are reset. IndexedDB storage
 is also requested as persistent storage, but this is separate from folder access
 and the browser may decline it.
+
+## Inflation comparison
+
+The **Salary vs. inflation** chart tab compares, for every year with payslips:
+
+- **Nominal gross salary growth**: the change in average monthly gross salary
+  against the previous year (average of the months available in each year).
+- **Inflation**: the annual average inflation rate for Slovakia (HICP, all items).
+- **Real gross salary growth**: `(1 + nominal) / (1 + inflation) − 1`.
+
+A switch above the chart offers two more views, in euros, of the yearly
+average gross salary:
+
+- **Salary vs. inflation**: your actual salary next to the salary you would
+  earn if it had only kept pace with inflation since your first imported year.
+  When your line is above the dashed one, your salary beat inflation.
+- **Real salary**: your salary converted into prices of the latest year, so the
+  years are directly comparable. A rising line means rising purchasing power.
+
+Below the chart, a summary shows the cumulative change of the average gross
+salary, of prices, and the real change for the whole imported period. Each year
+card in the year list also shows the year's inflation and real gross growth.
+
+Data source: the [Eurostat API](https://ec.europa.eu/eurostat/web/user-guides/data-browser/api-data-access/api-introduction)
+(`prc_hicp_ainr` for ECOICOP ver. 2 and `prc_hicp_aind` for older history). The
+Slovak HICP figures are compiled by the Statistical Office of the Slovak
+Republic and published through Eurostat. The Eurostat API sends CORS headers,
+so a client-only app can call it directly. The office's own DATAcube API is
+being replaced by the STATdata database.
+
+For the current year, whose annual figure is not published yet, the app shows
+the 12-month moving average rate (`prc_hicp_minr`, `RCH_MV12MAVR`) for the
+latest available month, marked with `*` as provisional.
+
+Inflation data is cached in `localStorage` and refreshed at most once per day.
+When the network is unavailable, the last cached data is shown with a notice.
+Only this public statistics request leaves the browser; salary data is never
+sent anywhere.

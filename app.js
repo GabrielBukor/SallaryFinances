@@ -13,6 +13,13 @@ const DEFAULT_SALARY_SERIES = [
   "salary.net_payment_to_account",
   "salary.net_cista_mzda_before_cuts"
 ];
+const CHART_MODES = ["trend","annual","yearly-sums","inflation"];
+const INFLATION_CACHE_KEY = "salary-inflation-cache-v1";
+const INFLATION_CACHE_MAX_AGE_MS = 24*60*60*1000;
+const INFLATION_FETCH_TIMEOUT_MS = 20000;
+const INFLATION_VIEW_KEY = "salary-inflation-view";
+const INFLATION_VIEWS = ["growth","matched","real"];
+const EUROSTAT_API_BASE = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data";
 const SIDEBAR_COLLAPSED_KEY = "salary-sidebar-collapsed";
 const FALLBACK_PAYSLIPS_KEY = "salary-browser-client-payslips-fallback";
 const FALLBACK_SETTINGS_KEY = "salary-browser-client-settings-fallback";
@@ -78,6 +85,25 @@ const I18N = {
     readmeError: "README sa nepodarilo načítať.",
     openReadmeTooltip: "Otvoriť README",
     closeDialog: "Zavrieť",
+    inflationTab: "Mzdy vs. inflácia", inflationTitle: "Ročná inflácia a rast miezd",
+    inflation: "Inflácia", inflationProvisional: "predbežne",
+    nominalGrossGrowth: "Nominálny rast hrubej mzdy", realGrossGrowth: "Reálny rast hrubej mzdy",
+    realNetGrowth: "Reálny rast čistej mzdy",
+    inflationLoading: "Načítavam údaje o inflácii…",
+    inflationUnavailable: "Údaje o inflácii sa nepodarilo načítať. Skontrolujte pripojenie k internetu.",
+    inflationStale: "Zobrazujú sa uložené údaje o inflácii (aktualizácia zlyhala).",
+    inflationSource: "Zdroj: Eurostat – HICP Slovensko (ročná priemerná miera inflácie), údaje zostavuje Štatistický úrad SR. Aktualizované {date}.",
+    inflationProvisionalNote: "{year}* = predbežne, 12-mesačný kĺzavý priemer k {month}.",
+    inflationCumulative: "{from}–{to}: priemerná hrubá mzda {gross}, ceny {prices}, reálne {real}.",
+    inflationNoSalaryData: "Pre porovnanie s infláciou importujte výplatné pásky aspoň za dva roky.",
+    inflationViewGrowth: "Rast v %", inflationViewMatched: "Mzda vs. inflácia", inflationViewReal: "Reálna mzda",
+    inflationViewLabel: "Zobrazenie porovnania s infláciou",
+    matchedTitle: "Hrubá mzda vs. mzda rastúca s infláciou", realTitle: "Reálna hrubá mzda v cenách roku {year}",
+    actualGross: "Skutočná priemerná hrubá mzda", inflationMatchedGross: "Mzda rastúca s infláciou od roku {year}",
+    realGross: "Reálna priemerná hrubá mzda (ceny {year})", nominalGrossAvg: "Nominálna priemerná hrubá mzda",
+    matchedSummary: "Ak by vaša mzda od roku {base} rástla len s infláciou, v roku {last} by bola {matched}. Skutočná je {actual} ({diff}).",
+    realSummary: "V cenách roku {last}: {base} {realBase} → {last} {realLast} ({pct} reálne).",
+    inflationChainBroken: "Pre niektoré roky chýbajú údaje o inflácii, preto je porovnanie skrátené.",
   },
   en: {
     brandEyebrow: "Personal finance", brandTitle: "Salary",
@@ -137,6 +163,25 @@ const I18N = {
     readmeError: "The README could not be loaded.",
     openReadmeTooltip: "Open README",
     closeDialog: "Close",
+    inflationTab: "Salary vs. inflation", inflationTitle: "Yearly inflation and salary growth",
+    inflation: "Inflation", inflationProvisional: "provisional",
+    nominalGrossGrowth: "Nominal gross salary growth", realGrossGrowth: "Real gross salary growth",
+    realNetGrowth: "Real net salary growth",
+    inflationLoading: "Loading inflation data…",
+    inflationUnavailable: "Inflation data could not be loaded. Check your internet connection.",
+    inflationStale: "Showing cached inflation data (the update failed).",
+    inflationSource: "Source: Eurostat – HICP Slovakia (annual average inflation rate), compiled by the Statistical Office of the Slovak Republic. Updated {date}.",
+    inflationProvisionalNote: "{year}* = provisional, 12-month moving average to {month}.",
+    inflationCumulative: "{from}–{to}: average gross salary {gross}, prices {prices}, real {real}.",
+    inflationNoSalaryData: "Import payslips from at least two years to compare salaries with inflation.",
+    inflationViewGrowth: "Growth in %", inflationViewMatched: "Salary vs. inflation", inflationViewReal: "Real salary",
+    inflationViewLabel: "Inflation comparison view",
+    matchedTitle: "Gross salary vs. inflation-matched salary", realTitle: "Real gross salary in {year} prices",
+    actualGross: "Actual average gross salary", inflationMatchedGross: "Salary growing with inflation since {year}",
+    realGross: "Real average gross salary ({year} prices)", nominalGrossAvg: "Nominal average gross salary",
+    matchedSummary: "If your salary had only kept pace with inflation since {base}, in {last} it would be {matched}. It actually is {actual} ({diff}).",
+    realSummary: "In {last} prices: {base} {realBase} → {last} {realLast} ({pct} real).",
+    inflationChainBroken: "Inflation data is missing for some years, so the comparison is cut short.",
   }
 };
 
@@ -182,16 +227,18 @@ const state = {
   chartTabOrder: loadChartTabOrder(),
   selectedSeries: loadVisibleSeries() || new Set(),
   mode:getStoredChartMode(),
-  range:"all"
+  range:"all",
+  inflation:{annual:{},provisional:null,fetchedAt:null,status:"idle"},
+  inflationView:INFLATION_VIEWS.includes(localStorage.getItem(INFLATION_VIEW_KEY))?localStorage.getItem(INFLATION_VIEW_KEY):"growth"
 };
 
 function getStoredChartMode(){
   const mode=localStorage.getItem(CHART_MODE_KEY);
-  return ["trend","annual","yearly-sums"].includes(mode)?mode:"trend";
+  return CHART_MODES.includes(mode)?mode:"trend";
 }
 
 function loadChartTabOrder(){
-  const defaultOrder=["trend","annual","yearly-sums"];
+  const defaultOrder=[...CHART_MODES];
   try{
     const stored=JSON.parse(localStorage.getItem(CHART_TAB_ORDER_KEY)||"[]");
     if(!Array.isArray(stored))return defaultOrder;
@@ -220,7 +267,7 @@ function saveVisibleSeries(){
 }
 
 function setChartMode(mode){
-  if(!["trend","annual","yearly-sums"].includes(mode))return;
+  if(!CHART_MODES.includes(mode))return;
   state.mode=mode;
   localStorage.setItem(CHART_MODE_KEY,mode);
   renderChartTabs();
@@ -236,7 +283,8 @@ function renderChartTabs(){
   const meta={
     trend:{i18n:"trend"},
     annual:{i18n:"annualAverage"},
-    "yearly-sums":{i18n:"yearlySums"}
+    "yearly-sums":{i18n:"yearlySums"},
+    inflation:{i18n:"inflationTab"}
   };
   for(const mode of state.chartTabOrder){
     const tabMeta=meta[mode];
@@ -391,6 +439,7 @@ function t(key){ return I18N[state.language][key] || I18N.sk[key] || key; }
 function fieldLabel(key){ return FIELD_LABELS[state.language][key] || key.split(".").pop(); }
 function euro(value){ return typeof value === "number" && Number.isFinite(value) ? new Intl.NumberFormat(state.language==="en"?"en-IE":"sk-SK",{style:"currency",currency:"EUR",maximumFractionDigits:2}).format(value) : "-"; }
 function days(value){ return typeof value==="number" && Number.isFinite(value) ? `${new Intl.NumberFormat(state.language==="en"?"en-IE":"sk-SK",{maximumFractionDigits:2}).format(value)} d` : "-"; }
+function percent(value,digits=1){ return typeof value==="number"&&Number.isFinite(value) ? `${new Intl.NumberFormat(state.language==="en"?"en-IE":"sk-SK",{minimumFractionDigits:digits,maximumFractionDigits:digits,signDisplay:"exceptZero"}).format(value)} %` : "-"; }
 function escapeHtml(value){ return String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;"); }
 function getValue(record,key){ let value=record; for(const part of key.split(".")){ if(value==null || !(part in value)) return null; value=value[part]; } return typeof value==="number"&&Number.isFinite(value)?value:null; }
 function sortRecords(records){ return [...records].sort((a,b)=>(a.period?.year||0)-(b.period?.year||0)||(a.period?.month||0)-(b.period?.month||0)); }
@@ -1250,6 +1299,7 @@ function niceScale(values){
 }
 function svgEl(name,attrs={}){const el=document.createElementNS(SVG_NS,name);for(const[k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el;}
 function chartValue(value,key){
+  if(key?.startsWith("pct."))return percent(value);
   return key?.startsWith("leave.")?days(value):euro(value);
 }
 function positionChartTooltip(event){
@@ -1460,12 +1510,436 @@ function drawYearlySums(records){
   renderLegend(definitions);
 }
 
+/* ---------- Inflation (Eurostat HICP for Slovakia) ---------- */
+
+function parseJsonStatSeries(data){
+  // Single-series JSON-stat 2.0 response: every dimension except time has size 1.
+  const timeIndex=data?.dimension?.time?.category?.index;
+  if(!timeIndex||!data.value)throw new Error("Unexpected Eurostat response");
+  const out={};
+  for(const [period,position] of Object.entries(timeIndex)){
+    const value=Array.isArray(data.value)?data.value[position]:data.value[String(position)];
+    if(typeof value==="number"&&Number.isFinite(value))out[period]=value;
+  }
+  return out;
+}
+
+async function fetchEurostatSeries(dataset,params){
+  const query=new URLSearchParams({geo:"SK",lang:"en",...params});
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),INFLATION_FETCH_TIMEOUT_MS);
+  try{
+    const response=await fetch(`${EUROSTAT_API_BASE}/${dataset}?${query}`,{signal:controller.signal,cache:"no-store"});
+    if(!response.ok)throw new Error(`Eurostat ${dataset}: HTTP ${response.status}`);
+    return parseJsonStatSeries(await response.json());
+  }finally{
+    clearTimeout(timer);
+  }
+}
+
+function applyInflationData(data,status){
+  state.inflation={
+    annual:data?.annual||{},
+    provisional:data?.provisional||null,
+    fetchedAt:data?.fetchedAt||null,
+    status
+  };
+}
+
+function readInflationCache(){
+  try{
+    const cached=JSON.parse(localStorage.getItem(INFLATION_CACHE_KEY)||"null");
+    return cached&&cached.annual&&typeof cached.annual==="object"?cached:null;
+  }catch(error){
+    return null;
+  }
+}
+
+async function fetchInflationData(){
+  const now=new Date();
+  const [legacy,current,monthly]=await Promise.allSettled([
+    // HICP, ECOICOP ver.1 (1996–2025)
+    fetchEurostatSeries("prc_hicp_aind",{coicop:"CP00",unit:"RCH_A_AVG"}),
+    // HICP, ECOICOP ver.2 (published from 2026 onward, includes back-cast history)
+    fetchEurostatSeries("prc_hicp_ainr",{coicop18:"TOTAL",unit:"RCH_A_AVG"}),
+    // Moving 12-month average rate of change, used as a provisional value for the running year
+    fetchEurostatSeries("prc_hicp_minr",{coicop18:"TOTAL",unit:"RCH_MV12MAVR",sinceTimePeriod:`${now.getFullYear()-1}-01`})
+  ]);
+  if(legacy.status!=="fulfilled"&&current.status!=="fulfilled"){
+    throw current.reason||legacy.reason;
+  }
+  const annual={
+    ...(legacy.status==="fulfilled"?legacy.value:{}),
+    ...(current.status==="fulfilled"?current.value:{})
+  };
+  let provisional=null;
+  if(monthly.status==="fulfilled"){
+    const latest=Object.keys(monthly.value).sort().at(-1);
+    if(latest){
+      const [year,month]=latest.split("-").map(Number);
+      if(!(String(year) in annual))provisional={year,month,rate:monthly.value[latest]};
+    }
+  }
+  return {annual,provisional,fetchedAt:new Date().toISOString(),source:"eurostat"};
+}
+
+let inflationLoadPromise=null;
+function loadInflationData({force=false}={}){
+  if(inflationLoadPromise)return inflationLoadPromise;
+  inflationLoadPromise=(async()=>{
+    const cached=readInflationCache();
+    const age=cached?.fetchedAt?Date.now()-new Date(cached.fetchedAt).getTime():Infinity;
+    if(cached)applyInflationData(cached,"ok");
+    if(cached&&!force&&age<INFLATION_CACHE_MAX_AGE_MS)return;
+    if(!cached){state.inflation.status="loading";renderInflationViews();}
+    try{
+      const data=await fetchInflationData();
+      localStorage.setItem(INFLATION_CACHE_KEY,JSON.stringify(data));
+      applyInflationData(data,"ok");
+    }catch(error){
+      console.warn("Inflation data could not be loaded",error);
+      if(cached)applyInflationData(cached,"stale");
+      else state.inflation.status="error";
+    }
+  })().finally(()=>{
+    inflationLoadPromise=null;
+    renderInflationViews();
+  });
+  return inflationLoadPromise;
+}
+
+function renderInflationViews(){
+  if(state.mode==="inflation")renderChart();
+  if(state.records.length)renderYearList();
+}
+
+function inflationForYear(year){
+  const rate=state.inflation.annual[String(year)];
+  if(typeof rate==="number")return {rate,provisional:false};
+  const p=state.inflation.provisional;
+  if(p&&p.year===year&&typeof p.rate==="number")return {rate:p.rate,provisional:true,month:p.month};
+  return null;
+}
+
+function realGrowth(nominalPct,inflationPct){
+  if(typeof nominalPct!=="number"||typeof inflationPct!=="number")return null;
+  return ((1+nominalPct/100)/(1+inflationPct/100)-1)*100;
+}
+
+function yearlySalaryAverages(records){
+  const map=new Map();
+  for(const record of records){
+    const year=record.period?.year;
+    if(!year)continue;
+    if(!map.has(year))map.set(year,{gross:[],net:[]});
+    const entry=map.get(year);
+    const gross=getValue(record,"salary.gross_hruba_mzda");
+    const net=getValue(record,"salary.net_cista_mzda_before_cuts");
+    if(typeof gross==="number")entry.gross.push(gross);
+    if(typeof net==="number")entry.net.push(net);
+  }
+  const avg=values=>values.length?values.reduce((a,b)=>a+b,0)/values.length:null;
+  const out=new Map();
+  for(const [year,entry] of map)out.set(year,{gross:avg(entry.gross),net:avg(entry.net)});
+  return out;
+}
+
+function buildInflationRows(records){
+  const averages=yearlySalaryAverages(records);
+  const years=[...averages.keys()].sort((a,b)=>a-b);
+  if(!years.length)return [];
+  const rows=[];
+  for(let year=years[0];year<=years.at(-1);year++){
+    const current=averages.get(year),previous=averages.get(year-1);
+    const growth=key=>current?.[key]!=null&&previous?.[key]?(current[key]/previous[key]-1)*100:null;
+    const inflation=inflationForYear(year);
+    const nominalGross=growth("gross"),nominalNet=growth("net");
+    rows.push({
+      year,
+      inflation:inflation?.rate??null,
+      provisional:!!inflation?.provisional,
+      provisionalMonth:inflation?.month??null,
+      nominalGross,
+      nominalNet,
+      realGross:realGrowth(nominalGross,inflation?.rate),
+      realNet:realGrowth(nominalNet,inflation?.rate)
+    });
+  }
+  return rows;
+}
+
+function cumulativeInflationSummary(records){
+  const averages=yearlySalaryAverages(records);
+  const years=[...averages.keys()].filter(y=>averages.get(y).gross).sort((a,b)=>a-b);
+  if(years.length<2)return null;
+  const from=years[0],to=years.at(-1);
+  let priceFactor=1;
+  for(let year=from+1;year<=to;year++){
+    const inflation=inflationForYear(year);
+    if(!inflation)return null;
+    priceFactor*=1+inflation.rate/100;
+  }
+  const grossFactor=averages.get(to).gross/averages.get(from).gross;
+  return {from,to,gross:(grossFactor-1)*100,prices:(priceFactor-1)*100,real:(grossFactor/priceFactor-1)*100};
+}
+
+function inflationYearLabel(row){
+  return row.provisional?`${row.year}*`:String(row.year);
+}
+
+function percentScale(values){
+  // Round tick steps (1, 2, 2.5, 5 × 10^n) so that 0 % always lies on a grid line.
+  return roundTickScale(values,true);
+}
+
+function roundTickScale(values,includeZero){
+  let min=includeZero?Math.min(0,...values):Math.min(...values),max=includeZero?Math.max(0,...values):Math.max(...values);
+  if(!values.length){min=0;max=1;}
+  if(min===max){const pad=Math.abs(min)*.05||1;min-=pad;max+=pad;}
+  const rough=(max-min)/6,magnitude=10**Math.floor(Math.log10(rough));
+  const step=[1,2,2.5,5,10].map(f=>f*magnitude).find(candidate=>candidate>=rough);
+  return {min:Math.floor(min/step)*step,max:Math.ceil(max/step)*step,step};
+}
+
+function drawInflation(records){
+  const svg=document.getElementById("salaryChart");svg.innerHTML="";svg.setAttribute("viewBox","0 0 1000 430");
+  const legend=document.getElementById("chartLegend");
+  const hasInflation=Object.keys(state.inflation.annual).length>0||!!state.inflation.provisional;
+  if(!hasInflation){
+    legend.textContent=state.inflation.status==="error"?t("inflationUnavailable"):t("inflationLoading");
+    return;
+  }
+  if(state.inflationView==="matched"||state.inflationView==="real"){
+    const series=salaryInflationSeries(records);
+    if(series.rows.length<2){legend.textContent=t("inflationNoSalaryData");return;}
+    const matched=state.inflationView==="matched";
+    const definitions=matched?[
+      {field:"actual",label:t("actualGross"),color:"#20a779"},
+      {field:"matched",label:t("inflationMatchedGross").replace("{year}",series.base),color:"#d94f70",dashed:true}
+    ]:[
+      {field:"real",label:t("realGross").replace("{year}",series.priceYear),color:"#4f7cff"},
+      {field:"actual",label:t("nominalGrossAvg"),color:"#9aa6b8",dashed:true}
+    ];
+    drawYearLines(series.rows,definitions);
+    return;
+  }
+  drawInflationGrowth(records);
+}
+
+function drawInflationGrowth(records){
+  const svg=document.getElementById("salaryChart");
+  const legend=document.getElementById("chartLegend");
+  const definitions=[
+    {key:"pct.nominalGross",field:"nominalGross",label:t("nominalGrossGrowth"),color:"#20a779"},
+    {key:"pct.inflation",field:"inflation",label:t("inflation"),color:"#d94f70"},
+    {key:"pct.realGross",field:"realGross",label:t("realGrossGrowth"),color:"#4f7cff"}
+  ];
+  const rows=buildInflationRows(records);
+  if(!rows.length){
+    legend.textContent=t("inflationNoSalaryData");
+    return;
+  }
+  const margin={left:74,right:28,top:20,bottom:62},width=1000,height=430,plotWidth=width-margin.left-margin.right,plotHeight=height-margin.top-margin.bottom;
+  const values=[];
+  for(const row of rows)for(const d of definitions)if(typeof row[d.field]==="number")values.push(row[d.field]);
+  const scale=percentScale(values),y=v=>margin.top+(scale.max-v)/(scale.max-scale.min)*plotHeight,baseline=y(0),groupWidth=plotWidth/rows.length;
+  for(let value=scale.min;value<=scale.max+scale.step/2;value+=scale.step){
+    const yy=y(value);
+    svg.appendChild(svgEl("line",{x1:margin.left,x2:width-margin.right,y1:yy,y2:yy,class:"chart-grid-line"}));
+    const label=svgEl("text",{x:margin.left-12,y:yy+4,"text-anchor":"end",class:"chart-axis-label"});
+    label.textContent=`${Number(value.toFixed(2))} %`;
+    svg.appendChild(label);
+  }
+  svg.appendChild(svgEl("line",{x1:margin.left,x2:width-margin.right,y1:baseline,y2:baseline,class:"chart-zero-line"}));
+  rows.forEach((row,index)=>{
+    const center=margin.left+groupWidth*index+groupWidth/2,innerWidth=Math.min(72,groupWidth*.82),barWidth=Math.max(4,innerWidth/definitions.length);
+    const title=row.provisional?`${row.year} (${t("inflationProvisional")})`:String(row.year);
+    definitions.forEach((d,di)=>{
+      const value=row[d.field];
+      if(typeof value!=="number")return;
+      const top=value>=0?y(value):baseline,bottom=value>=0?baseline:y(value);
+      const rect=svgEl("rect",{x:center-innerWidth/2+di*barWidth,y:top,width:barWidth-2,height:Math.max(1,bottom-top),rx:3,fill:d.color,opacity:row.provisional&&d.field!=="nominalGross"?.55:.92,class:"chart-bar"});
+      bindChartTooltip(rect,title,d.label,value,d.key);
+      svg.appendChild(rect);
+    });
+    const label=svgEl("text",{x:center,y:height-18,"text-anchor":"middle",class:"chart-axis-label"});
+    label.textContent=inflationYearLabel(row);
+    svg.appendChild(label);
+  });
+  legend.innerHTML="";
+  for(const d of definitions){
+    const item=document.createElement("span");item.className="legend-item";
+    item.innerHTML=`<span class="legend-swatch" style="background:${d.color}"></span><span>${escapeHtml(d.label)}</span>`;
+    legend.appendChild(item);
+  }
+}
+
+function salaryInflationSeries(records){
+  // Yearly average gross salary next to: the salary that would only have kept pace with
+  // inflation since the first year, and the salary expressed in prices of the last year.
+  const averages=yearlySalaryAverages(records);
+  const years=[...averages.keys()].filter(y=>averages.get(y).gross).sort((a,b)=>a-b);
+  if(!years.length)return {rows:[],base:null,priceYear:null,chainBroken:false};
+  const base=years[0],last=years.at(-1);
+  const level=new Map([[base,1]]);
+  let chainBroken=false;
+  for(let year=base+1;year<=last;year++){
+    const inflation=inflationForYear(year);
+    if(!inflation){chainBroken=true;break;}
+    level.set(year,level.get(year-1)*(1+inflation.rate/100));
+  }
+  const priceYear=Math.max(...level.keys());
+  const baseGross=averages.get(base).gross;
+  const rows=[];
+  for(let year=base;year<=priceYear;year++){
+    const actual=averages.get(year)?.gross??null;
+    rows.push({
+      year,
+      provisional:!!inflationForYear(year)?.provisional&&year!==base,
+      actual,
+      matched:baseGross*level.get(year),
+      real:actual!=null?actual*level.get(priceYear)/level.get(year):null
+    });
+  }
+  return {rows,base,priceYear,chainBroken};
+}
+
+function drawYearLines(rows,definitions){
+  const svg=document.getElementById("salaryChart");
+  const legend=document.getElementById("chartLegend");
+  const margin={left:84,right:36,top:20,bottom:62},width=1000,height=430,plotWidth=width-margin.left-margin.right,plotHeight=height-margin.top-margin.bottom;
+  const values=[];
+  for(const row of rows)for(const d of definitions)if(typeof row[d.field]==="number")values.push(row[d.field]);
+  const scale=roundTickScale(values,false);
+  const x=i=>rows.length===1?margin.left+plotWidth/2:margin.left+i/(rows.length-1)*plotWidth;
+  const y=v=>margin.top+(scale.max-v)/(scale.max-scale.min)*plotHeight;
+  const axisFormat=new Intl.NumberFormat(state.language==="en"?"en-IE":"sk-SK",{style:"currency",currency:"EUR",maximumFractionDigits:0});
+  for(let value=scale.min;value<=scale.max+scale.step/2;value+=scale.step){
+    const yy=y(value);
+    svg.appendChild(svgEl("line",{x1:margin.left,x2:width-margin.right,y1:yy,y2:yy,class:"chart-grid-line"}));
+    const label=svgEl("text",{x:margin.left-12,y:yy+4,"text-anchor":"end",class:"chart-axis-label"});
+    label.textContent=axisFormat.format(value);
+    svg.appendChild(label);
+  }
+  for(const d of definitions){
+    const points=[];
+    rows.forEach((row,i)=>{
+      const value=row[d.field];
+      if(typeof value!=="number")return;
+      points.push([x(i),y(value)]);
+    });
+    if(points.length>1)svg.appendChild(svgEl("polyline",{points:points.map(p=>p.join(",")).join(" "),fill:"none",stroke:d.color,"stroke-width":2.5,"stroke-dasharray":d.dashed?"7 5":"none","pointer-events":"none"}));
+    rows.forEach((row,i)=>{
+      const value=row[d.field];
+      if(typeof value!=="number")return;
+      const title=row.provisional?`${row.year} (${t("inflationProvisional")})`:String(row.year);
+      const dot=svgEl("circle",{cx:x(i),cy:y(value),r:4,fill:"#fff",stroke:d.color,"stroke-width":2,class:"chart-data-point"});
+      bindChartTooltip(dot,title,d.label,value,"salary.yearly");
+      svg.appendChild(dot);
+      const hit=svgEl("circle",{cx:x(i),cy:y(value),r:12,fill:"transparent",stroke:"none","pointer-events":"all",class:"chart-hit-point"});
+      bindChartTooltip(hit,title,d.label,value,"salary.yearly");
+      svg.appendChild(hit);
+    });
+  }
+  rows.forEach((row,i)=>{
+    const label=svgEl("text",{x:x(i),y:height-18,"text-anchor":"middle",class:"chart-axis-label"});
+    label.textContent=inflationYearLabel(row);
+    svg.appendChild(label);
+  });
+  legend.innerHTML="";
+  for(const d of definitions){
+    const item=document.createElement("span");item.className="legend-item";
+    item.innerHTML=`<span class="legend-swatch${d.dashed?" legend-swatch-dashed":""}" style="--swatch:${d.color};background:${d.color}"></span><span>${escapeHtml(d.label)}</span>`;
+    legend.appendChild(item);
+  }
+}
+
+function setInflationView(view){
+  if(!INFLATION_VIEWS.includes(view))return;
+  state.inflationView=view;
+  localStorage.setItem(INFLATION_VIEW_KEY,view);
+  renderChart();
+}
+
+function renderInflationViewTabs(){
+  const container=document.getElementById("inflationViewTabs");
+  if(!container)return;
+  container.hidden=state.mode!=="inflation";
+  if(container.hidden)return;
+  container.setAttribute("aria-label",t("inflationViewLabel"));
+  const labels={growth:"inflationViewGrowth",matched:"inflationViewMatched",real:"inflationViewReal"};
+  container.innerHTML="";
+  for(const view of INFLATION_VIEWS){
+    const button=document.createElement("button");
+    button.type="button";
+    button.className=`sub-tab-button${state.inflationView===view?" active":""}`;
+    button.setAttribute("aria-pressed",state.inflationView===view?"true":"false");
+    button.textContent=t(labels[view]);
+    button.addEventListener("click",()=>setInflationView(view));
+    container.appendChild(button);
+  }
+}
+
+function inflationChartTitle(records){
+  if(state.inflationView==="matched")return t("matchedTitle");
+  if(state.inflationView==="real"){
+    const series=salaryInflationSeries(records);
+    return t("realTitle").replace("{year}",series.priceYear??"");
+  }
+  return t("inflationTitle");
+}
+
+function signedEuro(value){
+  return `${value>=0?"+":"−"}${euro(Math.abs(value))}`;
+}
+
+function renderChartNote(){
+  const note=document.getElementById("chartNote");
+  if(!note)return;
+  if(state.mode!=="inflation"){note.hidden=true;note.innerHTML="";return;}
+  const parts=[];
+  const records=sortRecords(state.records);
+  const series=state.inflationView!=="growth"?salaryInflationSeries(records):null;
+  const summary=state.inflationView==="growth"?cumulativeInflationSummary(records):null;
+  const lastRow=series?.rows.at(-1),firstRow=series?.rows[0];
+  if(state.inflationView==="matched"&&series.rows.length>1&&lastRow.actual!=null){
+    parts.push(`<strong>${escapeHtml(t("matchedSummary")
+      .replace("{base}",series.base).replace("{last}",inflationYearLabel(lastRow))
+      .replace("{matched}",euro(lastRow.matched)).replace("{actual}",euro(lastRow.actual))
+      .replace("{diff}",`${signedEuro(lastRow.actual-lastRow.matched)}, ${percent((lastRow.actual/lastRow.matched-1)*100)}`))}</strong>`);
+  }
+  if(state.inflationView==="real"&&series.rows.length>1&&lastRow.real!=null){
+    parts.push(`<strong>${escapeHtml(t("realSummary")
+      .replace(/\{last\}/g,inflationYearLabel(lastRow)).replace("{base}",series.base)
+      .replace("{realBase}",euro(firstRow.real)).replace("{realLast}",euro(lastRow.real))
+      .replace("{pct}",percent((lastRow.real/firstRow.real-1)*100)))}</strong>`);
+  }
+  if(series?.chainBroken)parts.push(`<span class="chart-note-warning">${escapeHtml(t("inflationChainBroken"))}</span>`);
+  if(summary){
+    parts.push(`<strong>${escapeHtml(t("inflationCumulative")
+      .replace("{from}",summary.from).replace("{to}",summary.to)
+      .replace("{gross}",percent(summary.gross)).replace("{prices}",percent(summary.prices)).replace("{real}",percent(summary.real)))}</strong>`);
+  }
+  const p=state.inflation.provisional;
+  if(p)parts.push(escapeHtml(t("inflationProvisionalNote").replace("{year}",p.year).replace("{month}",`${state.language==="sk"?monthNames.sk[p.month-1].toLocaleLowerCase("sk"):monthNames.en[p.month-1]} ${p.year}`)));
+  if(state.inflation.status==="stale")parts.push(`<span class="chart-note-warning">${escapeHtml(t("inflationStale"))}</span>`);
+  if(state.inflation.fetchedAt){
+    const date=new Intl.DateTimeFormat(state.language==="en"?"en-IE":"sk-SK",{dateStyle:"medium"}).format(new Date(state.inflation.fetchedAt));
+    parts.push(`<a href="https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_ainr/default/table" target="_blank" rel="noopener">${escapeHtml(t("inflationSource").replace("{date}",date))}</a>`);
+  }
+  note.innerHTML=parts.map(part=>`<span>${part}</span>`).join("");
+  note.hidden=parts.length===0;
+}
+
 function renderChart(){
   const svg=document.getElementById("salaryChart");svg.innerHTML="";
+  renderChartNote();
+  renderInflationViewTabs();
   let records=getRangeRecords(),definitions=getSelectedSeries();
   const title=document.getElementById("chartTitle");
   if(state.mode==="annual"){title.textContent=state.language==="sk"?"Ročné priemery":"Annual averages";drawAnnual(records,definitions);}
   else if(state.mode==="yearly-sums"){title.textContent=state.language==="sk"?"Ročné súčty":"Yearly sums";drawYearlySums(sortRecords(state.records));return;}
+  else if(state.mode==="inflation"){const records=sortRecords(state.records);title.textContent=inflationChartTitle(records);drawInflation(records);return;}
   else{title.textContent=state.language==="sk"?"Mesačný vývoj":"Monthly trend";drawTrend(records,definitions);}
   renderLegend(definitions);
 }
@@ -1479,8 +1953,10 @@ function renderLegend(definitions){
 function renderYearList(){
   const container=document.getElementById("yearList");container.innerHTML="";
   const years=[...new Set(state.records.map(r=>r.period?.year).filter(Boolean))].sort((a,b)=>b-a);
+  const inflationRows=new Map(buildInflationRows(sortRecords(state.records)).map(row=>[row.year,row]));
   for(const year of years){
     const records=sortRecords(state.records).filter(r=>r.period?.year===year);
+    const inflationRow=inflationRows.get(year);
     const gross=records.map(r=>getValue(r,"salary.gross_hruba_mzda")).filter(v=>typeof v==="number");
     const transfer=records.map(r=>getValue(r,"salary.net_payment_to_account")).filter(v=>typeof v==="number");
     const grossAvg=gross.length?gross.reduce((a,b)=>a+b,0)/gross.length:null;
@@ -1495,6 +1971,8 @@ function renderYearList(){
         <span class="year-stat"><span>${t("averageGrossYear")}</span><strong>${euro(grossAvg)}</strong></span>
         <span class="year-stat"><span>${t("grossYearSum")}</span><strong>${euro(grossSum)}</strong></span>
         <span class="year-stat"><span>${t("transferYearSum")}</span><strong>${euro(transferSum)}</strong></span>
+        <span class="year-stat"><span>${t("inflation")}${inflationRow?.provisional?"*":""}</span><strong>${percent(inflationRow?.inflation)}</strong></span>
+        <span class="year-stat"><span>${t("realGrossGrowth")}</span><strong class="${typeof inflationRow?.realGross==="number"?(inflationRow.realGross>=0?"value-positive":"value-negative"):""}">${percent(inflationRow?.realGross)}</strong></span>
       </summary>
       <div class="year-table-wrap">
         <table class="year-table">
@@ -2037,6 +2515,7 @@ async function initializeApp(){
       await initializeDataFolder();
       await refreshData();
     });
+    loadInflationData();
     if(location.protocol==="file:"){
       showStatus(t("fileOriginWarning"),"error");
     }
