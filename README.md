@@ -37,6 +37,12 @@ The upper header stays sticky while its height is at most 20% of the visible
 browser viewport. Taller headers scroll with the page. This adjusts automatically
 when the viewport or header size changes.
 
+## Chart period
+
+Use **Period** in the top bar to choose a start year (**From**) and an end year
+(**To**). Trend, annual averages, yearly sums, inflation views, and the year
+breakdown use only records within that inclusive period.
+
 ## Manual import
 
 Choose **Import > Enter manually** to open the monthly entry dialog.

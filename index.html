@@ -88,14 +88,19 @@
             <button id="langSk" class="language-button active" type="button">SK</button>
             <button id="langEn" class="language-button" type="button">EN</button>
           </div>
-          <label class="select-control">
+          <div class="select-control period-control" role="group" aria-label="Obdobie">
             <span data-i18n="period">Obdobie</span>
-            <select id="rangeSelect">
-              <option value="all" data-i18n="rangeAll">Všetky záznamy</option>
-              <option value="latest12" data-i18n="range12">Posledných 12 mesiacov</option>
-              <option value="latest36" data-i18n="range36">Posledných 36 mesiacov</option>
-            </select>
-          </label>
+            <div class="period-selectors">
+              <label class="period-year-select">
+                <span data-i18n="periodFrom">Od</span>
+                <select id="periodFromSelect" aria-label="Od"></select>
+              </label>
+              <label class="period-year-select">
+                <span data-i18n="periodTo">Do</span>
+                <select id="periodToSelect" aria-label="Do"></select>
+              </label>
+            </div>
+          </div>
         </div>
       </header>
 

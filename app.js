@@ -7,6 +7,8 @@ const DATA_FOLDER_PICKER_ID = "fiz-salary-data-folder";
 const CHART_TAB_ORDER_KEY = "salary-chart-tab-order";
 const CHART_MODE_KEY = "salary-chart-mode";
 const CHART_VISIBLE_SERIES_KEY = "salary-chart-visible-series";
+const PERIOD_FROM_KEY = "salary-period-from";
+const PERIOD_TO_KEY = "salary-period-to";
 const DEFAULT_SALARY_SERIES = [
   "salary.total_cost_celkova_cena_prace",
   "salary.gross_hruba_mzda",
@@ -33,8 +35,8 @@ const I18N = {
     seriesTitle: "Graf – série", selectAll: "Vybrať všetko", clearAll: "Zrušiť všetko",
     storageLabel: "Lokálne úložisko", importData: "Importovať", importPdf: "Importovať PDF", importJson: "Importovať JSON", importManually: "Zadať ručne",
     payslipEyebrow: "Výplatné pásky", pageTitle: "Prehľad miezd a odmien",
-    period: "Obdobie", rangeAll: "Všetky záznamy", range12: "Posledných 12 mesiacov",
-    range36: "Posledných 36 mesiacov", latestMonth: "Najnovší mesiac", grossSalary: "Hrubá mzda",
+    period: "Obdobie", periodFrom: "Od", periodTo: "Do",
+    latestMonth: "Najnovší mesiac", grossSalary: "Hrubá mzda",
     cleanSalary: "Čistá mzda", cleanSalaryNote: "Pred MIP, stravným a DDS", transfer: "Fin. prevod",
     leaveBalance: "Zostatok dovolenky", charts: "Grafy", monthlyTrend: "Mesačný vývoj",
     trend: "Trend", annualAverage: "Ročné priemery", salaryComponents: "Zložky mzdy", deductions: "Odpočty", yearlySums: "Ročné súčty",
@@ -132,8 +134,8 @@ const I18N = {
     seriesTitle: "Chart series", selectAll: "Select all", clearAll: "Clear all",
     storageLabel: "Local storage", importData: "Import", importPdf: "Import PDF", importJson: "Import JSON", importManually: "Enter manually",
     payslipEyebrow: "Payslips", pageTitle: "Salary and rewards overview",
-    period: "Period", rangeAll: "All records", range12: "Latest 12 months",
-    range36: "Latest 36 months", latestMonth: "Latest month", grossSalary: "Gross salary",
+    period: "Period", periodFrom: "From", periodTo: "To",
+    latestMonth: "Latest month", grossSalary: "Gross salary",
     cleanSalary: "Net salary", cleanSalaryNote: "Before MIP, meal allowance and pension deductions",
     transfer: "Bank transfer", leaveBalance: "Leave balance", charts: "Charts",
     monthlyTrend: "Monthly trend", trend: "Trend", annualAverage: "Annual averages",
@@ -326,7 +328,8 @@ const state = {
   chartTabOrder: loadChartTabOrder(),
   selectedSeries: loadVisibleSeries() || new Set(),
   mode:getStoredChartMode(),
-  range:"all",
+  periodFrom:Number(localStorage.getItem(PERIOD_FROM_KEY))||null,
+  periodTo:Number(localStorage.getItem(PERIOD_TO_KEY))||null,
   inflation:{annual:{},provisional:null,fetchedAt:null,status:"idle"},
   inflationView:INFLATION_VIEWS.includes(localStorage.getItem(INFLATION_VIEW_KEY))?localStorage.getItem(INFLATION_VIEW_KEY):"growth",
   manualPdfBlob:null,
@@ -1386,10 +1389,10 @@ async function parsePdf(file){
 
 function getRangeRecords(){
   const records=sortRecords(state.records);
-  if(state.range==="latest12") return records.slice(-12);
-  if(state.range==="latest36") return records.slice(-36);
-  if(/^20\d{2}$/.test(state.range)) return records.filter(r=>r.period?.year===Number(state.range));
-  return records;
+  const from=Number(state.periodFrom);
+  const to=Number(state.periodTo);
+  if(!Number.isInteger(from)||!Number.isInteger(to)||from>to)return records;
+  return records.filter(record=>Number(record.period?.year)>=from&&Number(record.period?.year)<=to);
 }
 function getSelectedSeries(){ return state.series.filter(s=>state.selectedSeries.has(s.key)); }
 function monthLabelShort(record){
@@ -1484,10 +1487,72 @@ function renderKpis(){
 }
 
 function populateRangeOptions(){
-  const select=document.getElementById("rangeSelect");
-  select.querySelectorAll("[data-year-option]").forEach(el=>el.remove());
-  const years=[...new Set(state.records.map(r=>r.period?.year).filter(Boolean))].sort((a,b)=>b-a);
-  for(const year of years){const option=document.createElement("option");option.value=String(year);option.textContent=String(year);option.dataset.yearOption="true";select.appendChild(option);}
+  const fromSelect=document.getElementById("periodFromSelect");
+  const toSelect=document.getElementById("periodToSelect");
+  if(!fromSelect||!toSelect)return;
+  const years=[...new Set(state.records.map(record=>Number(record.period?.year)).filter(year=>Number.isInteger(year)))].sort((a,b)=>a-b);
+
+  fromSelect.innerHTML="";
+  toSelect.innerHTML="";
+  if(!years.length){
+    fromSelect.disabled=true;
+    toSelect.disabled=true;
+    state.periodFrom=null;
+    state.periodTo=null;
+    localStorage.removeItem(PERIOD_FROM_KEY);
+    localStorage.removeItem(PERIOD_TO_KEY);
+    return;
+  }
+
+  const available=new Set(years);
+  let from=Number(state.periodFrom);
+  let to=Number(state.periodTo);
+  if(!Number.isInteger(from)||!available.has(from))from=years[0];
+  if(!Number.isInteger(to)||!available.has(to))to=years.at(-1);
+  if(from>to)to=from;
+
+  state.periodFrom=from;
+  state.periodTo=to;
+  localStorage.setItem(PERIOD_FROM_KEY,String(from));
+  localStorage.setItem(PERIOD_TO_KEY,String(to));
+
+  for(const year of years){
+    const fromOption=document.createElement("option");
+    fromOption.value=String(year);
+    fromOption.textContent=String(year);
+    fromOption.selected=year===from;
+    fromSelect.appendChild(fromOption);
+
+    const toOption=document.createElement("option");
+    toOption.value=String(year);
+    toOption.textContent=String(year);
+    toOption.selected=year===to;
+    toSelect.appendChild(toOption);
+  }
+  fromSelect.disabled=false;
+  toSelect.disabled=false;
+  fromSelect.setAttribute("aria-label",t("periodFrom"));
+  toSelect.setAttribute("aria-label",t("periodTo"));
+}
+
+function applyPeriodSelection(changedSelect){
+  const fromSelect=document.getElementById("periodFromSelect");
+  const toSelect=document.getElementById("periodToSelect");
+  if(!fromSelect||!toSelect)return;
+  let from=Number(fromSelect.value);
+  let to=Number(toSelect.value);
+  if(!Number.isInteger(from)||!Number.isInteger(to))return;
+  if(from>to){
+    if(changedSelect==="from")to=from;
+    else from=to;
+  }
+  state.periodFrom=from;
+  state.periodTo=to;
+  localStorage.setItem(PERIOD_FROM_KEY,String(from));
+  localStorage.setItem(PERIOD_TO_KEY,String(to));
+  populateRangeOptions();
+  renderChart();
+  renderYearList();
 }
 
 function drawTrend(records,definitions){
@@ -1747,13 +1812,14 @@ function yearlySalaryAverages(records){
   return out;
 }
 
-function buildInflationRows(records){
+function buildInflationRows(records,comparisonRecords=records){
   const averages=yearlySalaryAverages(records);
+  const comparisonAverages=yearlySalaryAverages(comparisonRecords);
   const years=[...averages.keys()].sort((a,b)=>a-b);
   if(!years.length)return [];
   const rows=[];
   for(let year=years[0];year<=years.at(-1);year++){
-    const current=averages.get(year),previous=averages.get(year-1);
+    const current=averages.get(year),previous=comparisonAverages.get(year-1);
     const growth=key=>current?.[key]!=null&&previous?.[key]?(current[key]/previous[key]-1)*100:null;
     const inflation=inflationForYear(year);
     const nominalGross=growth("gross"),nominalNet=growth("net");
@@ -1837,7 +1903,7 @@ function drawInflationGrowth(records){
     {key:"pct.inflation",field:"inflation",label:t("inflation"),color:"#d94f70"},
     {key:"pct.realGross",field:"realGross",label:t("realGrossGrowth"),color:"#4f7cff"}
   ];
-  const rows=buildInflationRows(records);
+  const rows=buildInflationRows(records,state.records);
   if(!rows.length){
     legend.textContent=t("inflationNoSalaryData");
     return;
@@ -2001,7 +2067,7 @@ function renderChartNote(){
   if(!note)return;
   if(state.mode!=="inflation"){note.hidden=true;note.innerHTML="";return;}
   const parts=[];
-  const records=sortRecords(state.records);
+  const records=getRangeRecords();
   const series=state.inflationView!=="growth"?salaryInflationSeries(records):null;
   const summary=state.inflationView==="growth"?cumulativeInflationSummary(records):null;
   const lastRow=series?.rows.at(-1),firstRow=series?.rows[0];
@@ -2041,8 +2107,8 @@ function renderChart(){
   let records=getRangeRecords(),definitions=getSelectedSeries();
   const title=document.getElementById("chartTitle");
   if(state.mode==="annual"){title.textContent=state.language==="sk"?"Ročné priemery":"Annual averages";drawAnnual(records,definitions);}
-  else if(state.mode==="yearly-sums"){title.textContent=state.language==="sk"?"Ročné súčty":"Yearly sums";drawYearlySums(sortRecords(state.records));return;}
-  else if(state.mode==="inflation"){const records=sortRecords(state.records);title.textContent=inflationChartTitle(records);drawInflation(records);return;}
+  else if(state.mode==="yearly-sums"){title.textContent=state.language==="sk"?"Ročné súčty":"Yearly sums";drawYearlySums(records);return;}
+  else if(state.mode==="inflation"){title.textContent=inflationChartTitle(records);drawInflation(records);return;}
   else{title.textContent=state.language==="sk"?"Mesačný vývoj":"Monthly trend";drawTrend(records,definitions);}
   renderLegend(definitions);
 }
@@ -2055,10 +2121,11 @@ function renderLegend(definitions){
 
 function renderYearList(){
   const container=document.getElementById("yearList");container.innerHTML="";
-  const years=[...new Set(state.records.map(r=>r.period?.year).filter(Boolean))].sort((a,b)=>b-a);
-  const inflationRows=new Map(buildInflationRows(sortRecords(state.records)).map(row=>[row.year,row]));
+  const periodRecords=getRangeRecords();
+  const years=[...new Set(periodRecords.map(r=>r.period?.year).filter(Boolean))].sort((a,b)=>b-a);
+  const inflationRows=new Map(buildInflationRows(periodRecords,state.records).map(row=>[row.year,row]));
   for(const year of years){
-    const records=sortRecords(state.records).filter(r=>r.period?.year===year);
+    const records=periodRecords.filter(r=>r.period?.year===year);
     const inflationRow=inflationRows.get(year);
     const gross=records.map(r=>getValue(r,"salary.gross_hruba_mzda")).filter(v=>typeof v==="number");
     const transfer=records.map(r=>getValue(r,"salary.net_payment_to_account")).filter(v=>typeof v==="number");
@@ -2717,6 +2784,12 @@ function applyLanguage(){
   }
   const loadingText=document.getElementById("loadingText");
   if(loadingText)loadingText.textContent=t("loading");
+  const periodControl=document.querySelector(".period-control");
+  if(periodControl)periodControl.setAttribute("aria-label",t("period"));
+  const periodFromSelect=document.getElementById("periodFromSelect");
+  const periodToSelect=document.getElementById("periodToSelect");
+  if(periodFromSelect)periodFromSelect.setAttribute("aria-label",t("periodFrom"));
+  if(periodToSelect)periodToSelect.setAttribute("aria-label",t("periodTo"));
   const manualDialog=document.getElementById("manualDialog");
   if(manualDialog?.open){
     const selectedMonth=document.getElementById("manualMonth").value;
@@ -2944,7 +3017,8 @@ document.getElementById("toggleAllSeries").addEventListener("click",()=>{
   renderSeriesControls();
   renderChart();
 });
-document.getElementById("rangeSelect").addEventListener("change",event=>{state.range=event.target.value;renderChart();});
+document.getElementById("periodFromSelect").addEventListener("change",()=>applyPeriodSelection("from"));
+document.getElementById("periodToSelect").addEventListener("change",()=>applyPeriodSelection("to"));
 document.getElementById("collapseAllButton").addEventListener("click",event=>{
   const cards=[...document.querySelectorAll(".year-card")],allClosed=cards.every(card=>!card.open);
   cards.forEach(card=>card.open=allClosed);
