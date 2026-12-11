@@ -111,9 +111,13 @@ const I18N = {
     manualYear: "Rok",
     manualMonth: "Mesiac",
     attachPdf: "Priložiť PDF",
+    takePhoto: "Take Photo",
     removePdf: "Odstrániť PDF",
     noPdfAttached: "Žiadny PDF nie je priložený",
     pdfAttached: "Priložený PDF",
+    cameraProcessing: "Vytváram PDF z fotografie…",
+    cameraPdfCreated: "Fotografia bola prevedená na PDF",
+    cameraPdfError: "Fotografiu sa nepodarilo previesť na PDF.",
     manualSave: "Uložiť",
     manualNext: "Ďalší",
     manualAddField: "Pridať vlastné pole",
@@ -211,9 +215,13 @@ const I18N = {
     manualYear: "Year",
     manualMonth: "Month",
     attachPdf: "Attach PDF",
+    takePhoto: "Take Photo",
     removePdf: "Remove PDF",
     noPdfAttached: "No PDF attached",
     pdfAttached: "Attached PDF",
+    cameraProcessing: "Creating PDF from photo…",
+    cameraPdfCreated: "Photo converted to PDF",
+    cameraPdfError: "The photo could not be converted to PDF.",
     manualSave: "Save",
     manualNext: "Next",
     manualAddField: "Add custom field",
@@ -335,7 +343,8 @@ const state = {
   manualPdfBlob:null,
   manualPdfName:"",
   manualPdfRemoved:false,
-  manualPdfIsNew:false
+  manualPdfIsNew:false,
+  manualPdfProcessing:false
 };
 
 function getStoredChartMode(){
@@ -2233,14 +2242,16 @@ function updateManualPdfAttachment(){
   const name=document.getElementById("manualPdfName");
   const remove=document.getElementById("manualRemovePdf");
   if(!name)return;
-  if(state.manualPdfRemoved){
+  if(state.manualPdfProcessing){
+    name.textContent=t("cameraProcessing");
+  }else if(state.manualPdfRemoved){
     name.textContent=t("noPdfAttached");
   }else if(state.manualPdfName){
     name.textContent=`${t("pdfAttached")}: ${state.manualPdfName}`;
   }else{
     name.textContent=t("noPdfAttached");
   }
-  if(remove)remove.hidden=state.manualPdfRemoved||!state.manualPdfName;
+  if(remove)remove.hidden=state.manualPdfProcessing||state.manualPdfRemoved||!state.manualPdfName;
 }
 
 function addManualCustomRow(sectionKey,name="",value="",inputType=null,fieldListOverride=null){
@@ -2353,6 +2364,7 @@ async function openManualDialog(year=null,month=null){
   if(!state.manualPdfName&&existing?.folderPdfAvailable)state.manualPdfName=`${key}.pdf`;
   state.manualPdfRemoved=false;
   state.manualPdfIsNew=false;
+  state.manualPdfProcessing=false;
   updateManualPdfAttachment();
   renderManualSections(existing);
 
@@ -2377,6 +2389,163 @@ async function openManualDialog(year=null,month=null){
   }
 
   document.getElementById("manualYear").focus();
+}
+
+function concatPdfBytes(parts){
+  const total=parts.reduce((sum,part)=>sum+part.length,0);
+  const result=new Uint8Array(total);
+  let offset=0;
+  for(const part of parts){
+    result.set(part,offset);
+    offset+=part.length;
+  }
+  return result;
+}
+
+async function decodeManualCameraImage(file){
+  if(typeof createImageBitmap==="function"){
+    try{
+      const bitmap=await createImageBitmap(file,{imageOrientation:"from-image"});
+      return {
+        source:bitmap,
+        width:bitmap.width,
+        height:bitmap.height,
+        cleanup:()=>bitmap.close?.()
+      };
+    }catch(error){
+      try{
+        const bitmap=await createImageBitmap(file);
+        return {
+          source:bitmap,
+          width:bitmap.width,
+          height:bitmap.height,
+          cleanup:()=>bitmap.close?.()
+        };
+      }catch(bitmapError){
+        console.warn("Camera bitmap decoding failed",bitmapError);
+      }
+    }
+  }
+
+  const objectUrl=URL.createObjectURL(file);
+  const image=new Image();
+  image.decoding="async";
+  try{
+    await new Promise((resolve,reject)=>{
+      image.onload=resolve;
+      image.onerror=()=>reject(new Error("Image could not be decoded"));
+      image.src=objectUrl;
+    });
+    return {
+      source:image,
+      width:image.naturalWidth||image.width,
+      height:image.naturalHeight||image.height,
+      cleanup:()=>URL.revokeObjectURL(objectUrl)
+    };
+  }catch(error){
+    URL.revokeObjectURL(objectUrl);
+    throw error;
+  }
+}
+
+function canvasBlob(canvas){
+  return new Promise((resolve,reject)=>{
+    canvas.toBlob(blob=>{
+      if(blob)resolve(blob);
+      else reject(new Error("JPEG conversion failed"));
+    },"image/jpeg",0.92);
+  });
+}
+
+function createCameraPdf(jpegBytes,imageWidth,imageHeight){
+  const encoder=new TextEncoder();
+  const parts=[];
+  const offsets=new Array(6).fill(0);
+  let length=0;
+
+  const append=(bytes)=>{
+    parts.push(bytes);
+    length+=bytes.length;
+  };
+  const appendAscii=(text)=>append(encoder.encode(text));
+  const addObject=(number,body)=>{
+    offsets[number]=length;
+    appendAscii(`${number} 0 obj\n`);
+    append(body);
+    appendAscii("\nendobj\n");
+  };
+  const formatPoint=(value)=>value.toFixed(2);
+
+  appendAscii("%PDF-1.4\n");
+
+  addObject(1,encoder.encode("<< /Type /Catalog /Pages 2 0 R >>"));
+
+  const landscape=imageWidth>=imageHeight;
+  const pageWidth=landscape?841.89:595.28;
+  const pageHeight=landscape?595.28:841.89;
+  addObject(2,encoder.encode("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"));
+
+  addObject(3,encoder.encode(
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${formatPoint(pageWidth)} ${formatPoint(pageHeight)}] `+
+    `/Resources << /ProcSet [/PDF /ImageC] /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`
+  ));
+
+  const imageHeader=encoder.encode(
+    `<< /Type /XObject /Subtype /Image /Width ${imageWidth} /Height ${imageHeight} `+
+    `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`
+  );
+  addObject(4,concatPdfBytes([imageHeader,jpegBytes,encoder.encode("\nendstream")]));
+
+  const margin=36;
+  const scale=Math.min((pageWidth-margin*2)/imageWidth,(pageHeight-margin*2)/imageHeight);
+  const drawWidth=imageWidth*scale;
+  const drawHeight=imageHeight*scale;
+  const x=(pageWidth-drawWidth)/2;
+  const y=(pageHeight-drawHeight)/2;
+  const content=encoder.encode(
+    `q\n${formatPoint(drawWidth)} 0 0 ${formatPoint(drawHeight)} ${formatPoint(x)} ${formatPoint(y)} cm\n/Im0 Do\nQ\n`
+  );
+  addObject(5,concatPdfBytes([
+    encoder.encode(`<< /Length ${content.length} >>\nstream\n`),
+    content,
+    encoder.encode("\nendstream")
+  ]));
+
+  const xrefOffset=length;
+  appendAscii("xref\n0 6\n");
+  appendAscii("0000000000 65535 f \n");
+  for(let objectNumber=1;objectNumber<=5;objectNumber++){
+    appendAscii(`${String(offsets[objectNumber]).padStart(10,"0")} 00000 n \n`);
+  }
+  appendAscii(
+    `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`
+  );
+
+  return new Blob([concatPdfBytes(parts)],{type:"application/pdf"});
+}
+
+async function cameraImageToPdf(file){
+  const decoded=await decodeManualCameraImage(file);
+  let canvas;
+  try{
+    const maxDimension=2400;
+    const scale=Math.min(1,maxDimension/Math.max(decoded.width,decoded.height));
+    const width=Math.max(1,Math.round(decoded.width*scale));
+    const height=Math.max(1,Math.round(decoded.height*scale));
+    canvas=document.createElement("canvas");
+    canvas.width=width;
+    canvas.height=height;
+    const context=canvas.getContext("2d",{alpha:false});
+    if(!context)throw new Error("Canvas is unavailable");
+    context.fillStyle="#ffffff";
+    context.fillRect(0,0,width,height);
+    context.drawImage(decoded.source,0,0,width,height);
+    const jpegBlob=await canvasBlob(canvas);
+    const jpegBytes=new Uint8Array(await jpegBlob.arrayBuffer());
+    return createCameraPdf(jpegBytes,width,height);
+  }finally{
+    decoded.cleanup();
+  }
 }
 
 function parseManualNumber(value){
@@ -2790,6 +2959,11 @@ function applyLanguage(){
   const periodToSelect=document.getElementById("periodToSelect");
   if(periodFromSelect)periodFromSelect.setAttribute("aria-label",t("periodFrom"));
   if(periodToSelect)periodToSelect.setAttribute("aria-label",t("periodTo"));
+  const cameraButton=document.getElementById("manualTakePhoto");
+  if(cameraButton){
+    cameraButton.title=t("takePhoto");
+    cameraButton.setAttribute("aria-label",t("takePhoto"));
+  }
   const manualDialog=document.getElementById("manualDialog");
   if(manualDialog?.open){
     const selectedMonth=document.getElementById("manualMonth").value;
@@ -3053,6 +3227,38 @@ manualPdfInput.addEventListener("change",()=>{
     updateManualPdfAttachment();
   }
   manualPdfInput.value="";
+});
+const manualCameraInput=document.getElementById("manualCameraInput");
+document.getElementById("manualTakePhoto").addEventListener("click",()=>{
+  manualCameraInput.value="";
+  manualCameraInput.click();
+});
+manualCameraInput.addEventListener("change",async()=>{
+  const file=[...manualCameraInput.files].find(item=>item.type.startsWith("image/")||/\.(jpe?g|png|webp)$/i.test(item.name));
+  if(!file){
+    manualCameraInput.value="";
+    return;
+  }
+  state.manualPdfRemoved=false;
+  state.manualPdfProcessing=true;
+  updateManualPdfAttachment();
+  try{
+    const pdfBlob=await cameraImageToPdf(file);
+    const year=Number(document.getElementById("manualYear").value)||new Date().getFullYear();
+    const month=Number(document.getElementById("manualMonth").value)||new Date().getMonth()+1;
+    const key=`${year}-${String(month).padStart(2,"0")}`;
+    state.manualPdfBlob=new File([pdfBlob],`camera-${key}-${Date.now()}.pdf`,{type:"application/pdf"});
+    state.manualPdfName=state.manualPdfBlob.name;
+    state.manualPdfIsNew=true;
+    showStatus(t("cameraPdfCreated"),"success");
+  }catch(error){
+    console.warn(error);
+    showStatus(`${t("cameraPdfError")} ${error?.message||error}`,"error");
+  }finally{
+    state.manualPdfProcessing=false;
+    updateManualPdfAttachment();
+    manualCameraInput.value="";
+  }
 });
 document.getElementById("manualRemovePdf").addEventListener("click",()=>{
   state.manualPdfBlob=null;

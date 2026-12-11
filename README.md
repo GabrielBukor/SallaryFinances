@@ -50,6 +50,9 @@ Choose **Import > Enter manually** to open the monthly entry dialog.
 - Select the year and month.
 - Edit or add salary, component, deduction, leave, employee, and custom fields.
 - Use **Attach PDF** to attach a PDF to the same monthly record.
+- On a mobile phone, use **Take Photo** to open the camera and convert the
+  captured image into a PDF attachment. The image is converted locally in the
+  browser.
 - **Save** stores the record and closes the dialog.
 - **Next** stores the record and opens the following month in the same dialog.
 

@@ -81,6 +81,7 @@
         <input id="importPdfInput" type="file" accept=".pdf,application/pdf" multiple hidden>
         <input id="importJsonInput" type="file" accept=".json,application/json" multiple hidden>
         <input id="manualPdfInput" type="file" accept=".pdf,application/pdf" hidden>
+        <input id="manualCameraInput" type="file" accept="image/*" capture="environment" hidden>
         <div class="topbar-controls">
           <button id="installAppButton" class="header-install-button" type="button" data-i18n="installApp" data-i18n-title="installAppTooltip" title="Install app" hidden>Install app</button>
           <button id="selectDataFolderButton" class="header-select-button" type="button" data-i18n="selectDataFolder" data-i18n-title="selectFolderTooltip" title="Choose the folder that will store your salary records and PDF files" hidden>Select Folder</button>
@@ -202,6 +203,12 @@
         </div>
         <div class="manual-attachment-row">
           <button id="manualAttachPdf" class="manual-secondary-button" type="button" data-i18n="attachPdf">Priložiť PDF</button>
+          <button id="manualTakePhoto" class="manual-camera-button" type="button" data-i18n-title="takePhoto" title="Take Photo" aria-label="Take Photo">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M8.5 5.5 10 3h4l1.5 2.5H19a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2h3.5Z" />
+              <circle cx="12" cy="13" r="4" />
+            </svg>
+          </button>
           <span id="manualPdfName" class="manual-pdf-name" data-i18n="noPdfAttached">Žiadny PDF nie je priložený</span>
           <button id="manualRemovePdf" class="manual-remove-pdf" type="button" data-i18n="removePdf" hidden>Odstrániť PDF</button>
         </div>
