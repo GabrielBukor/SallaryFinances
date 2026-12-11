@@ -1437,16 +1437,6 @@ async function createTesseractWorker(){
   }
 }
 
-async function ocrImageWithTesseract(source){
-  const worker=await createTesseractWorker();
-  try{
-    const result=await worker.recognize(source);
-    return String(result?.data?.text||"").trim();
-  }finally{
-    await worker.terminate();
-  }
-}
-
 async function ocrPdfPages(file){
   const pdfjsLib=await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs");
   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
@@ -2582,7 +2572,7 @@ function applyParsedPayslipToManualDialog(parsed){
   }
 }
 
-async function applyManualPayslipPdf(file,ocrSource=null){
+async function applyManualPayslipPdf(file){
   if(!(file instanceof Blob))return;
   state.manualPdfBlob=file;
   state.manualPdfName=file.name||state.manualPdfName;
@@ -2593,16 +2583,7 @@ async function applyManualPayslipPdf(file,ocrSource=null){
   updateManualPdfAttachment();
 
   try{
-    let parsed=null;
-    if(ocrSource){
-      try{
-        const ocrText=await ocrImageWithTesseract(ocrSource);
-        if(ocrText)parsed=parsePayslipText(ocrText,file.name,file);
-      }catch(error){
-        console.warn("Direct camera OCR was not enough; trying the PDF parser",error);
-      }
-    }
-    if(!parsed)parsed=await parsePdf(file);
+    const parsed=await parsePdf(file);
     applyParsedPayslipToManualDialog(parsed);
     showStatus(t("manualPdfParsed"),"success");
   }catch(error){
@@ -3472,7 +3453,6 @@ manualCameraInput.addEventListener("change",async()=>{
     state.manualPdfName=state.manualPdfBlob.name;
     state.manualPdfIsNew=true;
     showStatus(t("cameraPdfCreated"),"success");
-    await applyManualPayslipPdf(state.manualPdfBlob,file);
   }catch(error){
     console.warn(error);
     showStatus(`${t("cameraPdfError")} ${error?.message||error}`,"error");

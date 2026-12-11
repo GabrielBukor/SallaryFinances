@@ -50,9 +50,10 @@ Choose **Import > Enter manually** to open the monthly entry dialog.
 - Select the year and month.
 - Edit or add salary, component, deduction, leave, employee, and custom fields.
 - Use **Attach PDF** to attach a PDF to the same monthly record.
-- After attaching or capturing a payslip, the app tries to extract period and
-  salary information locally and fills blank dialog fields. It does not save
-  the parsed record until **Save** or **Next** is selected.
+- After attaching a PDF payslip, the app tries to extract period and salary
+  information locally and fills blank dialog fields. It does not save the
+  parsed record until **Save** or **Next** is selected. Camera snapshots are
+  attached as PDFs only and are not analyzed automatically.
 - The attached PDF filename is clickable and opens the attached document.
 - On a mobile phone, use **Take Photo** to open the camera and convert the
   captured image into a PDF attachment. The image is converted locally in the
