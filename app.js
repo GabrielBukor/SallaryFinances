@@ -118,6 +118,9 @@ const I18N = {
     cameraProcessing: "Vytváram PDF z fotografie…",
     cameraPdfCreated: "Fotografia bola prevedená na PDF",
     cameraPdfError: "Fotografiu sa nepodarilo previesť na PDF.",
+    manualPdfParsing: "Načítavam údaje z dokumentu…",
+    manualPdfParsed: "Údaje z dokumentu boli načítané",
+    manualPdfParseError: "Údaje z dokumentu sa nepodarilo rozpoznať",
     manualSave: "Uložiť",
     manualNext: "Ďalší",
     manualAddField: "Pridať vlastné pole",
@@ -222,6 +225,9 @@ const I18N = {
     cameraProcessing: "Creating PDF from photo…",
     cameraPdfCreated: "Photo converted to PDF",
     cameraPdfError: "The photo could not be converted to PDF.",
+    manualPdfParsing: "Reading information from the document…",
+    manualPdfParsed: "Document information loaded",
+    manualPdfParseError: "Document information could not be read",
     manualSave: "Save",
     manualNext: "Next",
     manualAddField: "Add custom field",
@@ -344,7 +350,8 @@ const state = {
   manualPdfName:"",
   manualPdfRemoved:false,
   manualPdfIsNew:false,
-  manualPdfProcessing:false
+  manualPdfProcessing:false,
+  manualPdfProcessingText:""
 };
 
 function getStoredChartMode(){
@@ -1198,7 +1205,7 @@ function parseDecimal(value){
   return Number.isFinite(number)?Math.round(number*100)/100:null;
 }
 function decimalValues(text){
-  return text.match(/[+-]?\d{1,3}(?:\.\d{3})*,\d{2}|[+-]?\d+,\d{2}|[+-]?\d+\.\d{2}/g)||[];
+  return text.match(/[+-]?\d{1,3}(?:[. ]\d{3})*,\d{1,2}|[+-]?\d+,\d{1,2}|[+-]?\d+\.\d{1,2}|[+-]?\d+(?![A-Za-z])/g)||[];
 }
 function labeledValue(text,labelPattern,takeLast=false){
   for(const line of text.split(/\r?\n/)){
@@ -1294,8 +1301,8 @@ function extractLeave(text,layout){
 }
 function extractSalary(text,layout){
   if(layout==="old") return {
-    gross_hruba_mzda:labeledValue(text,"Hrubá mzda") ?? crossLineLabeledValue(text,"Hrubá mzda"),
-    net_cista_mzda_before_cuts:labeledValue(text,"Č\\s*ist[aá]\\s+mzda|C\\s*ist[aá]\\s+mzda",true) ?? crossLineLabeledValue(text,"Č\\s*ist[aá]\\s+mzda|C\\s*ist[aá]\\s+mzda",true),
+    gross_hruba_mzda:labeledValue(text,"Hrubá mzda|HRUBA MZDA") ?? crossLineLabeledValue(text,"Hrubá mzda|HRUBA MZDA"),
+    net_cista_mzda_before_cuts:labeledValue(text,"Č\\s*ist[aá]\\s+mzda|C\\s*ist[aá]\\s+mzda|CISTA MZDA",true) ?? crossLineLabeledValue(text,"Č\\s*ist[aá]\\s+mzda|C\\s*ist[aá]\\s+mzda|CISTA MZDA",true),
     net_payment_to_account:labeledValue(text,"Finančný prevod",true) ?? crossLineLabeledValue(text,"Finančný prevod|Financny prevod",true),
     total_cost_celkova_cena_prace:labeledValue(text,"Celková\\s+cena\\s+práce\\s*:") ?? crossLineLabeledValue(text,"CELKOVÁ\\s+CENA\\s+PRÁCE|CELKOVA\\s+CENA\\s+PRACE|Celková\\s+cena\\s+práce|Celkova\\s+cena\\s+prace"),
   };
@@ -1308,8 +1315,8 @@ function extractSalary(text,layout){
       ||text.match(/(?:^|\n)[^\n]*(?:Mzda na účet|Mzda na ucet|Finančný prevod|Financny prevod)[^\n]*\n[^\n]*([+-]?\d+(?:[.,]\d{2})?)/i);
     if(accountMatch)accountValue=parseDecimal(accountMatch[1]);
   }
-  let totalCost=labeledValue(text,"CELKOVÁ\\s+CENA\\s+PRÁCE\\s*:|CELKOVA\\s+CENA\\s+PRACE\\s*:|Celková\\s+cena\\s+práce\\s*:|Celkova\\s+cena\\s+prace\\s*:",false)
-    ?? crossLineLabeledValue(text,"CELKOVÁ\\s+CENA\\s+PRÁCE|CELKOVA\\s+CENA\\s+PRACE|Celková\\s+cena\\s+práce|Celkova\\s+cena\\s+prace",false);
+  let totalCost=labeledValue(text,"CELKOVÁ\\s+CENA\\s+PRÁCE\\s*:|CELKOVA\\s+CENA\\s+PRACE\\s*:|Celková\\s+cena\\s+práce\\s*:|Celkova\\s+cena\\s+prace\\s*:|Celkova cena prace\\s*:",false)
+    ?? crossLineLabeledValue(text,"CELKOVÁ\\s+CENA\\s+PRÁCE|CELKOVA\\s+CENA\\s+PRACE|Celková\\s+cena\\s+práce|Celkova\\s+cena\\s+prace|Celkova cena prace",false);
   if(totalCost===null){
     const totalMatch=text.match(/(?:CELKOVÁ\s+CENA\s+PRÁCE|CELKOVA\s+CENA\s+PRACE|Celková\s+cena\s+práce|Celkova\s+cena\s+prace)[\s\S]{0,160}?\:\s*[+-]?\d+(?:[.,]\d{2})?/i);
     if(totalMatch){
@@ -1318,8 +1325,8 @@ function extractSalary(text,layout){
     }
   }
   return {
-    gross_hruba_mzda:labeledValue(text,"^HRUBÁ MZDA\\s*[.]*") ?? labeledValue(text,"HRUBÁ MZDA") ?? crossLineLabeledValue(text,"HRUBÁ MZDA"),
-    net_cista_mzda_before_cuts:labeledValue(text,"^Č\\s*IST[AÁ]\\s*MZDA\\s*[.]*") ?? labeledValue(text,"Č\\s*IST[AÁ]\\s*MZDA|C\\s*IST[AÁ]\\s*MZDA") ?? crossLineLabeledValue(text,"Č\\s*IST[AÁ]\\s*MZDA|C\\s*IST[AÁ]\\s*MZDA"),
+    gross_hruba_mzda:labeledValue(text,"^HRUBÁ MZDA\\s*[.]*|^HRUBA MZDA\\s*[.]*") ?? labeledValue(text,"HRUBÁ MZDA|HRUBA MZDA") ?? crossLineLabeledValue(text,"HRUBÁ MZDA|HRUBA MZDA"),
+    net_cista_mzda_before_cuts:labeledValue(text,"^Č\\s*IST[AÁ]\\s*MZDA\\s*[.]*|^CISTA MZDA\\s*[.]*|^CIST[AÁ]\\s*MZDA\\s*[.]*") ?? labeledValue(text,"Č\\s*IST[AÁ]\\s*MZDA|C\\s*IST[AÁ]\\s*MZDA|CISTA MZDA") ?? crossLineLabeledValue(text,"Č\\s*IST[AÁ]\\s*MZDA|C\\s*IST[AÁ]\\s*MZDA|CISTA MZDA"),
     net_payment_to_account:accountValue,
     total_cost_celkova_cena_prace:totalCost,
   };
@@ -1333,7 +1340,7 @@ function extractComponents(text,layout){
     other_reward:componentValue(text,"Odmena za cest|Ročná odmena")
   };
   return {
-    project_premium:componentValue(text,"Var\\. odmena|Variabilná odmena"),
+    project_premium:componentValue(text,"Var\\. odmena|Variabilná odmena|Proj\\. odmena|Projektová odmena"),
     bonus:componentValue(text,"^(?!.*Daňový bonus).*Bonus"),
     overtime:componentValue(text,"Nadčasy|Nadčasov"),
     christmas_reward:componentValue(text,"Vianočná odmena"),
@@ -1343,7 +1350,7 @@ function extractComponents(text,layout){
 function extractDeductions(text){
   return {
     mip_shares:labeledValue(text,"MIP|Zrážka MIP",true),
-    canteen_meal_allowance:null,
+    canteen_meal_allowance:labeledValue(text,"Stravné|Jedál(?:en)?ka|Stravná jednotka",true),
     dds_employee:labeledValue(text,"DDS ZC|DDS - zamestnanec",true),
     dds_employer:labeledValue(text,"DDS - zamestnávateľ|Zvýš\\.zák\\.o DDS ZL",true)
   };
@@ -1373,10 +1380,31 @@ async function extractPdfText(file){
   }
   return pages.join("\n");
 }
-async function parsePdf(file){
-  const text=await extractPdfText(file);
+
+function extractEmployee(text){
+  let personnelNumber=null;
+  let name=null;
+  for(const line of text.split(/\r?\n/)){
+    const normalized=line.trim();
+    if(!normalized)continue;
+    if(personnelNumber===null){
+      const personnelMatch=normalized.match(/(?:osobn[ée]\s*[čc]\.|osobn[ée]\s*[čc]íslo|personal\s*(?:number|no\.?)|pers\.\s*[čc]\.?|[čc]íslo\s+zamestnanca)\s*[:#\-]?\s*([A-Za-z0-9_-]+)/i);
+      if(personnelMatch)personnelNumber=personnelMatch[1];
+    }
+    if(name===null){
+      const nameMatch=normalized.match(/(?:meno\s+a\s+priezvisko|zamestnanec|employee\s+name)\s*[:\-]\s*(.+)$/i);
+      if(nameMatch){
+        const candidate=nameMatch[1].replace(/\s{2,}.+$/,"").trim();
+        if(candidate)name=candidate;
+      }
+    }
+  }
+  return {personnel_number:personnelNumber,name};
+}
+
+function parsePayslipText(text,fileName,pdfBlob=null){
   const layout=classifyLayout(text);
-  const period=periodFromText(text,file.name);
+  const period=periodFromText(text,fileName);
   if(layout==="unknown"||!period.year||!period.month||period.month<1||period.month>12){
     const error=new Error("NOT_MONTHLY_PAYSLIP");
     error.code="NOT_MONTHLY_PAYSLIP";
@@ -1384,16 +1412,83 @@ async function parsePdf(file){
   }
   return {
     id:crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`,
-    document_type:layout==="unknown"?"other_document":"monthly_payslip",
-    source_pdf:file.name,pdf_layout:layout,period,
-    employee:{personnel_number:null,name:null},
+    document_type:"monthly_payslip",
+    source_pdf:fileName,pdf_layout:layout,period,
+    employee:extractEmployee(text),
     salary:extractSalary(text,layout),
     components:extractComponents(text,layout),
     deductions:extractDeductions(text),
     leave:extractLeave(text,layout),
     raw_labels:extractRawLabels(text),
-    pdfBlob:file,
+    pdfBlob:pdfBlob||null,
   };
+}
+
+async function createTesseractWorker(){
+  const module=await import("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js");
+  const api=module.default||module;
+  const createWorker=api.createWorker;
+  if(typeof createWorker!=="function")throw new Error("Tesseract createWorker is unavailable");
+  try{
+    return await createWorker("slk",1,{});
+  }catch(error){
+    console.warn("Slovak OCR language unavailable; retrying with English",error);
+    return await createWorker("eng",1,{});
+  }
+}
+
+async function ocrImageWithTesseract(source){
+  const worker=await createTesseractWorker();
+  try{
+    const result=await worker.recognize(source);
+    return String(result?.data?.text||"").trim();
+  }finally{
+    await worker.terminate();
+  }
+}
+
+async function ocrPdfPages(file){
+  const pdfjsLib=await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs");
+  pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
+  const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+  const worker=await createTesseractWorker();
+  const pages=[];
+  try{
+    for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
+      const page=await pdf.getPage(pageNumber);
+      const viewport=page.getViewport({scale:1.5});
+      const canvas=document.createElement("canvas");
+      canvas.width=Math.ceil(viewport.width);
+      canvas.height=Math.ceil(viewport.height);
+      const context=canvas.getContext("2d",{alpha:false});
+      if(!context)throw new Error("Canvas is unavailable");
+      await page.render({canvasContext:context,viewport}).promise;
+      const result=await worker.recognize(canvas);
+      const text=String(result?.data?.text||"").trim();
+      if(text)pages.push(text);
+      canvas.width=0;
+      canvas.height=0;
+    }
+  }finally{
+    await worker.terminate();
+  }
+  return pages.join("\n");
+}
+
+async function parsePdf(file){
+  const text=await extractPdfText(file);
+  try{
+    return parsePayslipText(text,file.name,file);
+  }catch(error){
+    let ocrText="";
+    try{
+      ocrText=await ocrPdfPages(file);
+      if(ocrText)return parsePayslipText(ocrText,file.name,file);
+    }catch(ocrError){
+      console.warn("PDF OCR fallback failed",ocrError);
+    }
+    throw error;
+  }
 }
 
 function getRangeRecords(){
@@ -2243,15 +2338,68 @@ function updateManualPdfAttachment(){
   const remove=document.getElementById("manualRemovePdf");
   if(!name)return;
   if(state.manualPdfProcessing){
-    name.textContent=t("cameraProcessing");
+    name.textContent=state.manualPdfProcessingText||t("cameraProcessing");
+    name.disabled=true;
+    name.removeAttribute("title");
+    name.removeAttribute("aria-label");
   }else if(state.manualPdfRemoved){
     name.textContent=t("noPdfAttached");
+    name.disabled=true;
+    name.removeAttribute("title");
+    name.removeAttribute("aria-label");
   }else if(state.manualPdfName){
     name.textContent=`${t("pdfAttached")}: ${state.manualPdfName}`;
+    name.disabled=false;
+    name.title=t("openPdf");
+    name.setAttribute("aria-label",`${t("openPdf")}: ${state.manualPdfName}`);
   }else{
     name.textContent=t("noPdfAttached");
+    name.disabled=true;
+    name.removeAttribute("title");
+    name.removeAttribute("aria-label");
   }
   if(remove)remove.hidden=state.manualPdfProcessing||state.manualPdfRemoved||!state.manualPdfName;
+}
+
+async function openManualAttachedPdf(){
+  let file=state.manualPdfBlob instanceof Blob?state.manualPdfBlob:null;
+  if(!file&&state.folderHandle&&state.manualPdfName){
+    try{
+      if(await ensureFolderPermission(true)){
+        const year=Number(document.getElementById("manualYear").value);
+        const month=Number(document.getElementById("manualMonth").value);
+        if(Number.isInteger(year)&&Number.isInteger(month)){
+          const pdfDirectory=await getFolderDirectory("pdfs",false);
+          const pdfHandle=await pdfDirectory.getFileHandle(`${year}-${String(month).padStart(2,"0")}.pdf`);
+          file=await pdfHandle.getFile();
+          state.manualPdfBlob=file;
+          state.manualPdfName=file.name||state.manualPdfName;
+          updateManualPdfAttachment();
+        }
+      }
+    }catch(error){
+      console.warn(error);
+      showStatus(`${t("noPdf")} ${error?.message||error}`,"error");
+      return;
+    }
+  }
+  if(!(file instanceof Blob)){
+    showStatus(t("noPdf"),"error");
+    return;
+  }
+  const url=URL.createObjectURL(file);
+  const opened=window.open(url,"_blank");
+  if(!opened){
+    const link=document.createElement("a");
+    link.href=url;
+    link.target="_blank";
+    link.rel="noopener noreferrer";
+    link.hidden=true;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 
 function addManualCustomRow(sectionKey,name="",value="",inputType=null,fieldListOverride=null){
@@ -2365,6 +2513,7 @@ async function openManualDialog(year=null,month=null){
   state.manualPdfRemoved=false;
   state.manualPdfIsNew=false;
   state.manualPdfProcessing=false;
+  state.manualPdfProcessingText="";
   updateManualPdfAttachment();
   renderManualSections(existing);
 
@@ -2389,6 +2538,81 @@ async function openManualDialog(year=null,month=null){
   }
 
   document.getElementById("manualYear").focus();
+}
+
+function setManualFieldValue(sectionKey,key,value){
+  if(value==null)return false;
+  const input=document.querySelector(`[data-manual-section="${sectionKey}"][data-manual-key="${key}"]`);
+  if(!input)return false;
+  if(typeof input.value==="string"&&input.value.trim()!=="")return false;
+  if(typeof value==="number"&&Number.isFinite(value)){
+    input.value=String(value);
+    return true;
+  }
+  if(typeof value==="string"&&value.trim()!==""){
+    input.value=value.trim();
+    return true;
+  }
+  return false;
+}
+
+function applyParsedPayslipToManualDialog(parsed){
+  if(!parsed)return;
+  if(parsed.period?.year)document.getElementById("manualYear").value=String(parsed.period.year);
+  if(parsed.period?.month)document.getElementById("manualMonth").value=String(parsed.period.month);
+
+  for(const section of MANUAL_FIELD_SECTIONS){
+    const parsedSection=parsed[section.key];
+    if(!parsedSection||typeof parsedSection!=="object")continue;
+    for(const field of section.fields){
+      setManualFieldValue(section.key,field.key,parsedSection[field.key]);
+    }
+
+    const fieldList=document.querySelector(`.manual-field-list[data-manual-section="${section.key}"]`);
+    if(!fieldList)continue;
+    const knownKeys=new Set(section.fields.map(field=>field.key));
+    for(const [key,value] of Object.entries(parsedSection)){
+      if(knownKeys.has(key)||value==null)continue;
+      const existingRow=[...fieldList.querySelectorAll("[data-manual-custom-name]")]
+        .find(input=>normalizeManualCustomKey(input.value||"")===normalizeManualCustomKey(key));
+      if(existingRow)continue;
+      const numberType=["salary","components","deductions","leave"].includes(section.key)&&typeof value==="number";
+      addManualCustomRow(section.key,key,value,numberType?"number":"text",fieldList);
+    }
+  }
+}
+
+async function applyManualPayslipPdf(file,ocrSource=null){
+  if(!(file instanceof Blob))return;
+  state.manualPdfBlob=file;
+  state.manualPdfName=file.name||state.manualPdfName;
+  state.manualPdfRemoved=false;
+  state.manualPdfIsNew=true;
+  state.manualPdfProcessing=true;
+  state.manualPdfProcessingText=t("manualPdfParsing");
+  updateManualPdfAttachment();
+
+  try{
+    let parsed=null;
+    if(ocrSource){
+      try{
+        const ocrText=await ocrImageWithTesseract(ocrSource);
+        if(ocrText)parsed=parsePayslipText(ocrText,file.name,file);
+      }catch(error){
+        console.warn("Direct camera OCR was not enough; trying the PDF parser",error);
+      }
+    }
+    if(!parsed)parsed=await parsePdf(file);
+    applyParsedPayslipToManualDialog(parsed);
+    showStatus(t("manualPdfParsed"),"success");
+  }catch(error){
+    console.warn(error);
+    showStatus(`${t("manualPdfParseError")}: ${error?.message||error}`,"error");
+  }finally{
+    state.manualPdfProcessing=false;
+    state.manualPdfProcessingText="";
+    updateManualPdfAttachment();
+  }
 }
 
 function concatPdfBytes(parts){
@@ -3220,14 +3444,11 @@ document.getElementById("manualAttachPdf").addEventListener("click",()=>{
 manualPdfInput.addEventListener("change",()=>{
   const file=[...manualPdfInput.files].find(item=>item.type==="application/pdf"||item.name.toLowerCase().endsWith(".pdf"));
   if(file){
-    state.manualPdfBlob=file;
-    state.manualPdfName=file.name;
-    state.manualPdfRemoved=false;
-    state.manualPdfIsNew=true;
-    updateManualPdfAttachment();
+    void applyManualPayslipPdf(file);
   }
   manualPdfInput.value="";
 });
+document.getElementById("manualPdfName").addEventListener("click",()=>openManualAttachedPdf());
 const manualCameraInput=document.getElementById("manualCameraInput");
 document.getElementById("manualTakePhoto").addEventListener("click",()=>{
   manualCameraInput.value="";
@@ -3251,6 +3472,7 @@ manualCameraInput.addEventListener("change",async()=>{
     state.manualPdfName=state.manualPdfBlob.name;
     state.manualPdfIsNew=true;
     showStatus(t("cameraPdfCreated"),"success");
+    await applyManualPayslipPdf(state.manualPdfBlob,file);
   }catch(error){
     console.warn(error);
     showStatus(`${t("cameraPdfError")} ${error?.message||error}`,"error");
@@ -3265,6 +3487,8 @@ document.getElementById("manualRemovePdf").addEventListener("click",()=>{
   state.manualPdfName="";
   state.manualPdfRemoved=true;
   state.manualPdfIsNew=false;
+  state.manualPdfProcessing=false;
+  state.manualPdfProcessingText="";
   updateManualPdfAttachment();
 });
 document.getElementById("manualYear").addEventListener("change",()=>{
