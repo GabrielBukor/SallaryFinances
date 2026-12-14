@@ -1,4 +1,4 @@
-const CACHE_NAME = "mzdy-shell-v11";
+const CACHE_NAME = "mzdy-shell-v14";
 const APP_SHELL = [
   "./",
   "./index.html",

@@ -54,6 +54,9 @@ const I18N = {
     monthFormatNew: "Nový formát",
     monthFormatOld: "Starý formát",
     loading: "Načítavam",
+    loadingRecords: "Načítavam záznamy",
+    syncLoading: "Synchronizujem záznamy",
+    loadingProgress: "Priebeh načítania",
     startupError: "Aplikácia sa nepodarila spustiť",
     startupTimeout: "Spustenie aplikácie prekročilo časový limit",
     fileOriginWarning: "Súborový režim file:// je limitovaný v Chrome. Pre zdieľanie projektu odporúčame spustiť ho cez localhost alebo HTTP/HTTPS static server.",
@@ -161,6 +164,9 @@ const I18N = {
     monthFormatNew: "New format",
     monthFormatOld: "Old format",
     loading: "Loading",
+    loadingRecords: "Loading records",
+    syncLoading: "Syncing records",
+    loadingProgress: "Loading progress",
     startupError: "The app failed to start",
     startupTimeout: "App startup timed out",
     fileOriginWarning: "Chrome limits file:// mode. For sharing, run the app through localhost or an HTTP/HTTPS static server.",
@@ -478,14 +484,103 @@ function renderChartTabs(){
 }
 
 let loadingOperationCount=0;
+let loadingLockedElements=new Set();
+let loadingListenerActive=false;
 
-function setLoadingProgress(completed,total){
+function preventLoadingInteraction(event){
+  if(loadingOperationCount<=0)return;
+  event.preventDefault();
+  if(typeof event.stopPropagation==="function")event.stopPropagation();
+  if(typeof event.stopImmediatePropagation==="function")event.stopImmediatePropagation();
+}
+
+function preventLoadingKeyboard(event){
+  if(loadingOperationCount<=0)return;
+  preventLoadingInteraction(event);
+}
+
+function lockLoadingInteraction(){
+  if(loadingListenerActive)return;
+  loadingListenerActive=true;
+  loadingLockedElements=new Set();
+  document.body.classList.add("loading-active");
+  document.body.style.overflow="hidden";
+
+  const shell=document.querySelector(".app-shell");
+  if(shell&&!shell.inert){
+    shell.inert=true;
+    shell.setAttribute("aria-busy","true");
+    loadingLockedElements.add(shell);
+  }
+  for(const dialog of document.querySelectorAll("dialog")){
+    if(!dialog.inert){
+      dialog.inert=true;
+      loadingLockedElements.add(dialog);
+    }
+  }
+
+  const capture={capture:true,passive:false};
+  document.addEventListener("pointerdown",preventLoadingInteraction,capture);
+  document.addEventListener("mousedown",preventLoadingInteraction,capture);
+  document.addEventListener("touchstart",preventLoadingInteraction,capture);
+  document.addEventListener("touchmove",preventLoadingInteraction,capture);
+  document.addEventListener("wheel",preventLoadingInteraction,capture);
+  document.addEventListener("contextmenu",preventLoadingInteraction,capture);
+  document.addEventListener("click",preventLoadingInteraction,capture);
+  document.addEventListener("submit",preventLoadingInteraction,capture);
+  document.addEventListener("dragstart",preventLoadingInteraction,capture);
+  document.addEventListener("drop",preventLoadingInteraction,capture);
+  document.addEventListener("paste",preventLoadingInteraction,capture);
+  document.addEventListener("cut",preventLoadingInteraction,capture);
+  document.addEventListener("selectstart",preventLoadingInteraction,capture);
+  document.addEventListener("keydown",preventLoadingKeyboard,capture);
+  document.addEventListener("keyup",preventLoadingKeyboard,capture);
+  document.addEventListener("keypress",preventLoadingKeyboard,capture);
+}
+
+function unlockLoadingInteraction(){
+  if(!loadingListenerActive)return;
+  loadingListenerActive=false;
+  document.body.classList.remove("loading-active");
+  document.body.style.removeProperty("overflow");
+
+  for(const element of loadingLockedElements){
+    if(element instanceof HTMLElement){
+      element.inert=false;
+      element.removeAttribute("inert");
+    }
+  }
+  const shell=document.querySelector(".app-shell");
+  if(shell)shell.removeAttribute("aria-busy");
+  loadingLockedElements.clear();
+
+  const capture={capture:true,passive:false};
+  document.removeEventListener("pointerdown",preventLoadingInteraction,capture);
+  document.removeEventListener("mousedown",preventLoadingInteraction,capture);
+  document.removeEventListener("touchstart",preventLoadingInteraction,capture);
+  document.removeEventListener("touchmove",preventLoadingInteraction,capture);
+  document.removeEventListener("wheel",preventLoadingInteraction,capture);
+  document.removeEventListener("contextmenu",preventLoadingInteraction,capture);
+  document.removeEventListener("click",preventLoadingInteraction,capture);
+  document.removeEventListener("submit",preventLoadingInteraction,capture);
+  document.removeEventListener("dragstart",preventLoadingInteraction,capture);
+  document.removeEventListener("drop",preventLoadingInteraction,capture);
+  document.removeEventListener("paste",preventLoadingInteraction,capture);
+  document.removeEventListener("cut",preventLoadingInteraction,capture);
+  document.removeEventListener("selectstart",preventLoadingInteraction,capture);
+  document.removeEventListener("keydown",preventLoadingKeyboard,capture);
+  document.removeEventListener("keyup",preventLoadingKeyboard,capture);
+  document.removeEventListener("keypress",preventLoadingKeyboard,capture);
+}
+window.__fizUnlockLoading=unlockLoadingInteraction;
+
+function setLoadingProgress(completed,total,ariaLabel=t("importProgress")){
   const wrap=document.getElementById("loadingProgressWrap");
   const bar=document.getElementById("loadingProgressBar");
   const text=document.getElementById("loadingPercent");
   const track=document.querySelector(".loading-progress-track");
   if(!wrap||!bar||!text)return;
-  if(track)track.setAttribute("aria-label",t("importProgress"));
+  if(track)track.setAttribute("aria-label",ariaLabel);
   const safeTotal=Math.max(1,Number(total)||1);
   const safeCompleted=Math.max(0,Math.min(safeTotal,Number(completed)||0));
   const percent=Math.round(safeCompleted/safeTotal*100);
@@ -530,6 +625,11 @@ function showLoading(text){
   const loadingText=document.getElementById("loadingText");
   if(loadingText)loadingText.textContent=text||t("loading");
   if(overlay)overlay.hidden=false;
+  lockLoadingInteraction();
+  if(overlay){
+    overlay.setAttribute("aria-busy","true");
+    try{overlay.focus({preventScroll:true});}catch(error){/* no-op */}
+  }
   document.body.setAttribute("aria-busy","true");
 }
 
@@ -542,10 +642,13 @@ function hideLoading(){
     }
     const overlay=document.getElementById("loadingOverlay");
     clearLoadingProgress();
+    unlockLoadingInteraction();
+    if(overlay)overlay.removeAttribute("aria-busy");
     if(overlay)overlay.hidden=true;
     document.body.removeAttribute("aria-busy");
   }
 }
+window.__fizHideLoading=hideLoading;
 
 async function withLoading(text,operation){
   showLoading(text);
@@ -927,15 +1030,21 @@ async function syncCacheToFolder(){
   if(!state.folderHandle) return 0;
   if(!await ensureFolderPermission()) throw new Error(t("folderPermissionRequired"));
   const records=await dbGetAll();
-  for(const record of records) await syncRecordToFolder(record);
+  setLoadingProgress(0,records.length||1,t("loadingProgress"));
+  for(let index=0;index<records.length;index++){
+    await syncRecordToFolder(records[index]);
+    setLoadingProgress(index+1,records.length||1,t("loadingProgress"));
+  }
   await updateFolderManifest(records);
   return records.length;
 }
 
 async function syncFolderToCache(){
+  setLoadingProgress(0,1,t("loadingProgress"));
   if(!state.folderHandle){
     await dbClear();
     await refreshData();
+    setLoadingProgress(1,1,t("loadingProgress"));
     return 0;
   }
   if(!await ensureFolderPermission(true)){
@@ -943,6 +1052,7 @@ async function syncFolderToCache(){
     await refreshData();
     state.dataFolderAuthorized=false;
     await updateDataFolderButton();
+    setLoadingProgress(1,1,t("loadingProgress"));
     return 0;
   }
   let recordsDirectory;
@@ -953,6 +1063,7 @@ async function syncFolderToCache(){
     if(error?.name==="NotFoundError"){
       await dbClear();
       await refreshData();
+      setLoadingProgress(1,1,t("loadingProgress"));
       return 0;
     }
     await dbClear();
@@ -978,12 +1089,27 @@ async function syncFolderToCache(){
 
   await dbClear();
   const records=[];
+  const jsonEntries=[];
   for await(const [name,handle] of recordsDirectory.entries()){
-    if(handle.kind!=="file" || !name.toLowerCase().endsWith(".json")) continue;
+    if(handle.kind==="file"&&name.toLowerCase().endsWith(".json"))jsonEntries.push([name,handle]);
+  }
+  if(!jsonEntries.length){
+    setLoadingProgress(1,1,t("loadingProgress"));
+  }else{
+    setLoadingProgress(0,jsonEntries.length,t("loadingProgress"));
+  }
+  for(let index=0;index<jsonEntries.length;index++){
+    const [name,handle]=jsonEntries[index];
     const file=await handle.getFile();
     let record;
-    try{record=JSON.parse(await file.text());}catch(error){continue;}
-    if(!isValidMonthlyRecord(record))continue;
+    try{record=JSON.parse(await file.text());}catch(error){
+      setLoadingProgress(index+1,jsonEntries.length,t("loadingProgress"));
+      continue;
+    }
+    if(!isValidMonthlyRecord(record)){
+      setLoadingProgress(index+1,jsonEntries.length,t("loadingProgress"));
+      continue;
+    }
     record.id=periodKey(record);
     if(record.salary&&typeof record.salary==="object"){
       for(const key of ["gross_hruba_mzda","net_cista_mzda_before_cuts","net_payment_to_account","total_cost_celkova_cena_prace"]){
@@ -1003,11 +1129,13 @@ async function syncFolderToCache(){
       }
     }
     records.push(record);
+    setLoadingProgress(index+1,jsonEntries.length,t("loadingProgress"));
   }
 
   const normalized=await normalizeCacheRecords(records);
   await dbClear();
   for(const record of normalized) await dbPut(record);
+  setLoadingProgress(jsonEntries.length||1,jsonEntries.length||1,t("loadingProgress"));
   return normalized.length;
 }
 
@@ -1094,6 +1222,7 @@ async function syncSelectedFolder(){
   if(!state.folderHandle){
     await dbClear();
     await refreshData();
+    setLoadingProgress(1,1,t("loadingProgress"));
     showStatus(t("folderEmpty"),"success");
     return;
   }
@@ -3216,13 +3345,17 @@ function showStatus(text,type=""){
   status.textContent=text;
 }
 
-async function refreshData(){
+async function refreshData({showProgress=false}={}){
+  if(showProgress)setLoadingProgress(0,4,t("loadingProgress"));
   const cachedRecords=await dbGetAll();
+  if(showProgress)setLoadingProgress(1,4,t("loadingProgress"));
   const normalizedRecords=await normalizeCacheRecords(cachedRecords);
+  if(showProgress)setLoadingProgress(2,4,t("loadingProgress"));
   if(normalizedRecords.length!==cachedRecords.length||normalizedRecords.some((record,index)=>periodKey(record)!==periodKey(cachedRecords[index]))){
     await dbClear();
     for(const record of normalizedRecords)await dbPut(record);
   }
+  if(showProgress)setLoadingProgress(3,4,t("loadingProgress"));
   state.records=normalizedRecords;
   state.records=sortRecords(state.records);
   await updateDataFolderButton();
@@ -3255,6 +3388,7 @@ async function refreshData(){
   renderChart();
   renderYearList();
   applyLanguage();
+  if(showProgress)setLoadingProgress(4,4,t("loadingProgress"));
 }
 
 function mergeMissingNumericFields(target,source){
@@ -3493,8 +3627,8 @@ document.getElementById("manualNextButton").addEventListener("click",async()=>{
   await openManualDialog(nextYear,nextMonth);
   showStatus(t("manualNextSaved"),"success");
 });
-document.getElementById("selectDataFolderButton").addEventListener("click",()=>withLoading(t("loading"),()=>selectDataFolder()));
-document.getElementById("syncFolderButton").addEventListener("click",()=>withLoading(t("loading"),()=>syncSelectedFolder()));
+document.getElementById("selectDataFolderButton").addEventListener("click",()=>withLoading(t("syncLoading"),()=>selectDataFolder()));
+document.getElementById("syncFolderButton").addEventListener("click",()=>withLoading(t("syncLoading"),()=>syncSelectedFolder()));
 
 const importMenuButton=document.getElementById("importMenuButton");
 const importMenu=document.getElementById("importMenu");
@@ -3583,11 +3717,11 @@ async function initializeApp(){
     showStatus(t("startupTimeout"),"error");
   },15000);
   try{
-    await withLoading(t("loading"),async()=>{
+    await withLoading(t("loadingRecords"),async()=>{
       applyLanguage();
       applySidebarCollapsedState();
       await initializeDataFolder();
-      await refreshData();
+      await refreshData({showProgress:true});
     });
     loadInflationData();
     if(location.protocol==="file:"){

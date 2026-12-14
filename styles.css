@@ -7,6 +7,7 @@
 body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:Inter,"Segoe UI",Arial,sans-serif}
 button,select,input{font:inherit}
 .loading-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(244,247,251,.92);backdrop-filter:blur(4px)}.loading-overlay[hidden]{display:none}.loading-content{display:grid;justify-items:center;gap:18px;color:var(--navy)}.loading-content strong{font-size:clamp(28px,5vw,56px);letter-spacing:.04em}.loading-spinner{width:62px;height:62px;border:7px solid #dbe4f3;border-top-color:var(--blue);border-radius:50%;animation:loading-spin .8s linear infinite}@keyframes loading-spin{to{transform:rotate(360deg)}}
+.loading-overlay{pointer-events:auto;touch-action:none;cursor:wait;user-select:none}body.loading-active{overflow:hidden}.loading-active .app-shell,.loading-active dialog{pointer-events:none;user-select:none}
 .loading-progress-wrap{width:min(360px,70vw);display:grid;justify-items:center;gap:8px}.loading-progress-wrap[hidden]{display:none}.loading-progress-track{width:100%;height:10px;border-radius:999px;background:#dbe4f3;overflow:hidden}.loading-progress-track{position:relative}.loading-progress-bar{width:0;height:100%;border-radius:999px;background:var(--blue);transition:width .18s ease}.loading-percent{font-size:20px!important;letter-spacing:0!important}
 .app-shell{min-height:100vh;display:grid;grid-template-columns:280px minmax(0,1fr)}
 .app-shell.sidebar-collapsed{grid-template-columns:0 minmax(0,1fr)}

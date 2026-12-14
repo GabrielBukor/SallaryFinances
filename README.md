@@ -37,6 +37,11 @@ The upper header stays sticky while its height is at most 20% of the visible
 browser viewport. Taller headers scroll with the page. This adjusts automatically
 when the viewport or header size changes.
 
+Startup refresh and Data-folder synchronization show a percentage progress bar
+for loading and updating local records.
+While Loading is displayed, the app blocks mouse, touch, keyboard, and dialog
+interactions until the operation finishes.
+
 ## Chart period
 
 Use **Period** in the top bar to choose a start year (**From**) and an end year

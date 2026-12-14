@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <div id="loadingOverlay" class="loading-overlay" role="status" aria-live="polite" aria-label="Loading" hidden>
+  <div id="loadingOverlay" class="loading-overlay" role="dialog" aria-modal="true" aria-live="polite" aria-labelledby="loadingText" aria-label="Loading" tabindex="-1" hidden>
     <div class="loading-content">
       <div class="loading-spinner" aria-hidden="true"></div>
       <strong id="loadingText" data-i18n="loading">Loading</strong>
@@ -237,8 +237,18 @@
       window.__fizStartupWatchdog=setTimeout(function(){
         const overlay=document.getElementById("loadingOverlay");
         if(!overlay || overlay.hidden)return;
-        overlay.hidden=true;
-        document.body.removeAttribute("aria-busy");
+        if(typeof window.__fizHideLoading==="function"){
+          window.__fizHideLoading();
+        }else{
+          overlay.hidden=true;
+          document.body.classList.remove("loading-active");
+          document.body.style.removeProperty("overflow");
+          document.body.removeAttribute("aria-busy");
+          const shell=document.querySelector(".app-shell");
+          if(shell){shell.inert=false;shell.removeAttribute("inert");shell.removeAttribute("aria-busy");}
+          document.querySelectorAll("dialog").forEach(function(dialog){dialog.inert=false;dialog.removeAttribute("inert");});
+          if(typeof window.__fizUnlockLoading==="function")window.__fizUnlockLoading();
+        }
         const status=document.getElementById("importStatus");
         if(status){
           status.hidden=false;
