@@ -43,6 +43,12 @@ Use **Period** in the top bar to choose a start year (**From**) and an end year
 (**To**). Trend, annual averages, yearly sums, inflation views, and the year
 breakdown use only records within that inclusive period.
 
+In **Annual averages**, monetary salary, component, and deduction series are
+annualized over 12 months. Leave balances remain regular averages of the
+available monthly values. In **Yearly sums**, the fixed salary totals remain
+visible and selected monetary component/deduction series are added; leave and
+other non-monetary counts are excluded.
+
 ## Manual import
 
 Choose **Import > Enter manually** to open the monthly entry dialog.
@@ -98,12 +104,13 @@ The selected folder does not need to be named `Data`.
 On startup and refresh, the app reads monthly records from IndexedDB cache only.
 It does not scan or synchronize the Data folder automatically. The
 **Synchronize folder** button re-reads `manifest.json`, `records/*.json`, and
-the matching PDFs from the selected folder and replaces the browser cache with
-exactly the folder contents. Cache records with no matching folder JSON are
+matching PDFs only as attachments, and replaces the browser cache with exactly
+the JSON record contents. Cache records with no matching folder JSON are
 deleted. If `records/` is missing or empty, the browser cache is cleared.
-Matching PDFs are used to repair missing PDF-derived salary fields in JSON
-records. An empty, missing, inaccessible, or stale folder selection clears the
-browser cache instead of retaining old records.
+Sync and refresh do not parse or OCR PDF files. PDFs are parsed only when the
+user explicitly chooses **Import > Import PDF** or attaches a PDF in the
+Manual Import dialog. An empty, missing, inaccessible, or stale folder selection
+clears the browser cache instead of retaining old records.
 
 Folder permissions are specific to the browser profile and app origin. If
 permission is revoked or expires, the header shows **Select Folder**

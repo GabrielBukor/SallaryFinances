@@ -995,32 +995,9 @@ async function syncFolderToCache(){
     record.folderPdfAvailable=pdfNames.has(`${periodKey(record)}.pdf`);
     if(record.folderPdfAvailable){
       try{
+        // JSON sync loads the PDF only as an attachment; it never reparses PDF fields.
         const pdfHandle=await pdfDirectory.getFileHandle(`${periodKey(record)}.pdf`);
         record.pdfBlob=await pdfHandle.getFile();
-        const missingSalaryField=record.salary&&["gross_hruba_mzda","net_cista_mzda_before_cuts","net_payment_to_account","total_cost_celkova_cena_prace"].some(key=>typeof record.salary[key]!== "number");
-        if(missingSalaryField){
-          try{
-            const parsed=await parsePdf(record.pdfBlob);
-            if(parsed.period?.year===record.period?.year&&parsed.period?.month===record.period?.month){
-              if(!record.salary||typeof record.salary!=="object")record.salary={};
-              for(const key of ["gross_hruba_mzda","net_cista_mzda_before_cuts","net_payment_to_account","total_cost_celkova_cena_prace"]){
-                if((typeof record.salary[key]!=="number"||!Number.isFinite(record.salary[key]))&&typeof parsed.salary[key]==="number"){
-                  record.salary[key]=parsed.salary[key];
-                }
-              }
-              for(const section of ["components","deductions","leave"]){
-                if(!record[section]||typeof record[section]!== "object")record[section]={};
-                for(const [key,value] of Object.entries(parsed[section]||{})){
-                  if((typeof record[section][key]!=="number"||!Number.isFinite(record[section][key]))&&typeof value==="number"){
-                    record[section][key]=value;
-                  }
-                }
-              }
-            }
-          }catch(error){
-            if(error?.code!=="NOT_MONTHLY_PAYSLIP")console.warn(error);
-          }
-        }
       }catch(error){
         if(error?.name!=="NotFoundError") throw error;
       }
@@ -1492,6 +1469,19 @@ function getSelectedSeries(){ return state.series.filter(s=>state.selectedSeries
 function monthLabelShort(record){
   const m=record.period?.month||0;return `${monthNames[state.language][m-1]?.slice(0,3)||""} ${String(record.period?.year||"").slice(-2)}`.trim();
 }
+function isMonetaryChartSeriesKey(key){
+  return typeof key==="string"&&(
+    key.startsWith("salary.")||
+    key.startsWith("components.")||
+    key.startsWith("deductions.")
+  );
+}
+function annualChartAverage(records,key){
+  const values=records.map(record=>getValue(record,key)).filter(value=>typeof value==="number");
+  if(!values.length)return null;
+  const sum=values.reduce((total,value)=>total+value,0);
+  return isMonetaryChartSeriesKey(key)?sum/12:sum/values.length;
+}
 function niceScale(values){
   let min=Math.min(0,...values),max=Math.max(0,...values);
   if(min===max){min-=1;max+=1;}
@@ -1681,16 +1671,15 @@ function drawAnnual(records,definitions){
   const margin={left:74,right:28,top:20,bottom:62},width=1000,height=430,plotWidth=width-margin.left-margin.right,plotHeight=height-margin.top-margin.bottom;
   const map=new Map();for(const r of records){const y=r.period?.year;if(y){if(!map.has(y))map.set(y,[]);map.get(y).push(r);}}
   const years=[...map.keys()].sort((a,b)=>a-b),averages=[];
-  for(const year of years)for(const d of definitions){const vals=map.get(year).map(r=>getValue(r,d.key)).filter(v=>typeof v==="number");if(vals.length)averages.push(vals.reduce((a,b)=>a+b,0)/vals.length);}
+  for(const year of years)for(const d of definitions){const avg=annualChartAverage(map.get(year)||[],d.key);if(typeof avg==="number")averages.push(avg);}
   const scale=niceScale(averages),y=v=>margin.top+(scale.max-v)/(scale.max-scale.min)*plotHeight,baseline=y(0),groupWidth=plotWidth/years.length;
   for(let i=0;i<=5;i++){const yy=margin.top+plotHeight-i/5*plotHeight;const v=scale.min+i/5*(scale.max-scale.min);svg.appendChild(svgEl("line",{x1:margin.left,x2:width-margin.right,y1:yy,y2:yy,class:"chart-grid-line"}));const label=svgEl("text",{x:margin.left-12,y:yy+4,"text-anchor":"end",class:"chart-axis-label"});label.textContent=v>=1000?`${(v/1000).toFixed(1)}k`:v.toFixed(0);svg.appendChild(label);}
   for(let yi=0;yi<years.length;yi++){
     const year=years[yi],center=margin.left+groupWidth*yi+groupWidth/2,innerWidth=Math.min(48,groupWidth*.72),barWidth=definitions.length?Math.max(4,innerWidth/definitions.length):innerWidth;
     for(let di=0;di<definitions.length;di++){
       const d=definitions[di];
-      const vals=map.get(year).map(r=>getValue(r,d.key)).filter(v=>typeof v==="number");
-      if(!vals.length)continue;
-      const avg=vals.reduce((a,b)=>a+b,0)/vals.length;
+      const avg=annualChartAverage(map.get(year)||[],d.key);
+      if(typeof avg!=="number")continue;
       const top=avg>=0?y(avg):baseline,bottom=avg>=0?baseline:y(avg);
       const rect=svgEl("rect",{x:center-innerWidth/2+di*barWidth,y:top,width:barWidth-2,height:Math.max(1,bottom-top),rx:3,fill:d.color,opacity:.92,class:"chart-bar"});
       bindChartTooltip(rect,String(year),fieldLabel(d.key),avg,d.key);
@@ -1729,12 +1718,17 @@ function drawYearlySums(records){
     if(!map.has(year))map.set(year,[]);
     map.get(year).push(record);
   }
-  const definitions=[
+  const fixedDefinitions=[
     {key:"salary.total_cost_celkova_cena_prace",label:fieldLabel("salary.total_cost_celkova_cena_prace"),color:"#805ad5"},
-    {key:"salary.net_cista_mzda_before_cuts",label:fieldLabel("salary.net_cista_mzda_before_cuts"),color:"#4f7cff"},
     {key:"salary.gross_hruba_mzda",label:fieldLabel("salary.gross_hruba_mzda"),color:"#20a779"},
-    {key:"salary.net_payment_to_account",label:fieldLabel("salary.net_payment_to_account"),color:"#ed8a3a"}
+    {key:"salary.net_payment_to_account",label:fieldLabel("salary.net_payment_to_account"),color:"#ed8a3a"},
+    {key:"salary.net_cista_mzda_before_cuts",label:fieldLabel("salary.net_cista_mzda_before_cuts"),color:"#4f7cff"}
   ];
+  const fixedKeys=new Set(fixedDefinitions.map(definition=>definition.key));
+  const selectedMonetaryDefinitions=getSelectedSeries().filter(definition=>
+    isMonetaryChartSeriesKey(definition.key)&&!fixedKeys.has(definition.key)
+  );
+  const definitions=[...fixedDefinitions,...selectedMonetaryDefinitions];
   const years=[...map.keys()].sort((a,b)=>a-b),sums=[];
   for(const year of years)for(const d of definitions){
     const sum=map.get(year).reduce((total,r)=>{
