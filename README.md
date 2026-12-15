@@ -109,13 +109,15 @@ The selected folder does not need to be named `Data`.
 On startup and refresh, the app reads monthly records from IndexedDB cache only.
 It does not scan or synchronize the Data folder automatically. The
 **Synchronize folder** button re-reads `manifest.json`, `records/*.json`, and
-matching PDFs only as attachments, and replaces the browser cache with exactly
-the JSON record contents. Cache records with no matching folder JSON are
-deleted. If `records/` is missing or empty, the browser cache is cleared.
-Sync and refresh do not parse or OCR PDF files. PDFs are parsed only when the
-user explicitly chooses **Import > Import PDF** or attaches a PDF in the
-Manual Import dialog. An empty, missing, inaccessible, or stale folder selection
-clears the browser cache instead of retaining old records.
+enumerates matching PDF filenames, then replaces the browser cache with exactly
+the JSON record contents in one IndexedDB transaction. PDF bytes are not read or
+stored during sync. They are loaded on demand only when the user opens an
+attached PDF. Cache records with no matching folder JSON are deleted. If
+`records/` is missing or empty, the browser cache is cleared. Sync and refresh
+do not parse or OCR PDF files. PDFs are parsed only when the user explicitly
+chooses **Import > Import PDF** or attaches a PDF in the Manual Import dialog.
+An empty, missing, inaccessible, or stale folder selection clears the browser
+cache instead of retaining old records.
 
 Folder permissions are specific to the browser profile and app origin. If
 permission is revoked or expires, the header shows **Select Folder**

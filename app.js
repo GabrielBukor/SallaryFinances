@@ -769,6 +769,19 @@ function clearFallbackPayslips(){
   writeFallbackJson(FALLBACK_PAYSLIPS_KEY,[]);
 }
 
+function replaceFallbackPayslips(records){
+  fallbackPayslipsLoaded=true;
+  fallbackPayslips.clear();
+  for(const record of records||[]){
+    const key=periodKey(record)||record.id;
+    if(!key)continue;
+    const copy=JSON.parse(JSON.stringify(record,(property,value)=>property==="pdfBlob"||property==="folderPdfAvailable"?undefined:value));
+    copy.id=key;
+    fallbackPayslips.set(key,copy);
+  }
+  writeFallbackJson(FALLBACK_PAYSLIPS_KEY,[...fallbackPayslips.values()]);
+}
+
 async function dbGetAll(){
   try{
     const db=await openDb();
@@ -807,6 +820,24 @@ async function dbClear(){
     });
   }catch(error){
     clearFallbackPayslips();
+  }
+}
+
+async function dbReplaceAll(records){
+  try{
+    const db=await openDb();
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(DB_STORE,"readwrite");
+      const store=tx.objectStore(DB_STORE);
+      store.clear();
+      for(const record of records||[])store.put(record);
+      tx.oncomplete=()=>resolve();
+      tx.onerror=()=>reject(tx.error);
+      tx.onabort=()=>reject(tx.error||new Error("IndexedDB replacement aborted"));
+    });
+  }catch(error){
+    console.warn("IndexedDB unavailable; replacing localStorage fallback",error);
+    replaceFallbackPayslips(records);
   }
 }
 async function dbGetSetting(key){
@@ -911,8 +942,7 @@ async function pruneCacheRecords(){
   const normalizedIds=new Set(normalized.map(record=>record.id));
   const changed=records.length!==normalized.length||[...originalIds].some(id=>!normalizedIds.has(id));
   if(changed){
-    await dbClear();
-    for(const record of normalized)await dbPut(record);
+    await dbReplaceAll(normalized);
   }
   return normalized;
 }
@@ -990,7 +1020,7 @@ async function updateFolderManifest(records){
   );
 }
 
-async function syncRecordToFolder(record){
+async function syncRecordToFolder(record,{persistCache=true,updateManifest=true}={}){
   if(!await ensureFolderPermission()) throw new Error(t("folderPermissionRequired"));
   const recordsDirectory=await getFolderDirectory("records",true);
   const pdfDirectory=await getFolderDirectory("pdfs",true);
@@ -1000,6 +1030,7 @@ async function syncRecordToFolder(record){
 
   let pdfAvailable=false;
   if(record.pdfBlob instanceof Blob){
+    if(record.pdfBlob.size===0)throw new Error(`${key}.pdf is empty`);
     const pdfHandle=await pdfDirectory.getFileHandle(`${key}.pdf`,{create:true});
     await writeHandle(pdfHandle,record.pdfBlob);
     pdfAvailable=true;
@@ -1013,16 +1044,15 @@ async function syncRecordToFolder(record){
   }
 
   record.folderPdfAvailable=pdfAvailable;
-  await dbPut(record);
-  await updateFolderManifest(await dbGetAll());
+  if(persistCache){
+    const cachedRecord={...record};
+    if(pdfAvailable)delete cachedRecord.pdfBlob;
+    await dbPut(cachedRecord);
+  }
+  if(updateManifest)await updateFolderManifest(await dbGetAll());
   const jsonHandle=await recordsDirectory.getFileHandle(`${key}.json`);
   const jsonFile=await jsonHandle.getFile();
   if(jsonFile.size===0) throw new Error(`${key}.json is empty`);
-  if(pdfAvailable){
-    const pdfHandle=await pdfDirectory.getFileHandle(`${key}.pdf`);
-    const pdfFile=await pdfHandle.getFile();
-    if(pdfFile.size===0) throw new Error(`${key}.pdf is empty`);
-  }
   return record;
 }
 
@@ -1030,12 +1060,20 @@ async function syncCacheToFolder(){
   if(!state.folderHandle) return 0;
   if(!await ensureFolderPermission()) throw new Error(t("folderPermissionRequired"));
   const records=await dbGetAll();
-  setLoadingProgress(0,records.length||1,t("loadingProgress"));
+  const syncTotalSteps=records.length+1;
+  setLoadingProgress(0,syncTotalSteps,t("loadingProgress"));
   for(let index=0;index<records.length;index++){
-    await syncRecordToFolder(records[index]);
-    setLoadingProgress(index+1,records.length||1,t("loadingProgress"));
+    await syncRecordToFolder(records[index],{persistCache:false,updateManifest:false});
+    setLoadingProgress(index+1,syncTotalSteps,t("loadingProgress"));
   }
+  const cachedRecords=records.map(record=>{
+    const copy={...record};
+    if(record.folderPdfAvailable)delete copy.pdfBlob;
+    return copy;
+  });
+  await dbReplaceAll(cachedRecords);
   await updateFolderManifest(records);
+  setLoadingProgress(syncTotalSteps,syncTotalSteps,t("loadingProgress"));
   return records.length;
 }
 
@@ -1087,55 +1125,48 @@ async function syncFolderToCache(){
     }
   }
 
-  await dbClear();
   const records=[];
   const jsonEntries=[];
   for await(const [name,handle] of recordsDirectory.entries()){
     if(handle.kind==="file"&&name.toLowerCase().endsWith(".json"))jsonEntries.push([name,handle]);
   }
-  if(!jsonEntries.length){
-    setLoadingProgress(1,1,t("loadingProgress"));
-  }else{
-    setLoadingProgress(0,jsonEntries.length,t("loadingProgress"));
-  }
-  for(let index=0;index<jsonEntries.length;index++){
-    const [name,handle]=jsonEntries[index];
-    const file=await handle.getFile();
-    let record;
-    try{record=JSON.parse(await file.text());}catch(error){
-      setLoadingProgress(index+1,jsonEntries.length,t("loadingProgress"));
-      continue;
-    }
-    if(!isValidMonthlyRecord(record)){
-      setLoadingProgress(index+1,jsonEntries.length,t("loadingProgress"));
-      continue;
-    }
-    record.id=periodKey(record);
-    if(record.salary&&typeof record.salary==="object"){
-      for(const key of ["gross_hruba_mzda","net_cista_mzda_before_cuts","net_payment_to_account","total_cost_celkova_cena_prace"]){
-        if(typeof record.salary[key]!== "number"||!Number.isFinite(record.salary[key])){
-          record.salary[key]=null;
-        }
-      }
-    }
-    record.folderPdfAvailable=pdfNames.has(`${periodKey(record)}.pdf`);
-    if(record.folderPdfAvailable){
+  const syncTotalSteps=jsonEntries.length+1;
+  setLoadingProgress(0,syncTotalSteps,t("loadingProgress"));
+  let nextIndex=0;
+  let completed=0;
+  async function readNextJson(){
+    while(nextIndex<jsonEntries.length){
+      const index=nextIndex++;
+      const [,handle]=jsonEntries[index];
+      let record=null;
       try{
-        // JSON sync loads the PDF only as an attachment; it never reparses PDF fields.
-        const pdfHandle=await pdfDirectory.getFileHandle(`${periodKey(record)}.pdf`);
-        record.pdfBlob=await pdfHandle.getFile();
+        const file=await handle.getFile();
+        record=JSON.parse(await file.text());
       }catch(error){
-        if(error?.name!=="NotFoundError") throw error;
+        record=null;
       }
+      if(record&&isValidMonthlyRecord(record)){
+        record.id=periodKey(record);
+        if(record.salary&&typeof record.salary==="object"){
+          for(const key of ["gross_hruba_mzda","net_cista_mzda_before_cuts","net_payment_to_account","total_cost_celkova_cena_prace"]){
+            if(typeof record.salary[key]!=="number"||!Number.isFinite(record.salary[key])){
+              record.salary[key]=null;
+            }
+          }
+        }
+        record.folderPdfAvailable=pdfNames.has(`${periodKey(record)}.pdf`);
+        records.push(record);
+      }
+      completed++;
+      setLoadingProgress(completed,syncTotalSteps,t("loadingProgress"));
     }
-    records.push(record);
-    setLoadingProgress(index+1,jsonEntries.length,t("loadingProgress"));
   }
+  const workers=Array.from({length:Math.min(8,jsonEntries.length)},()=>readNextJson());
+  await Promise.all(workers);
 
   const normalized=await normalizeCacheRecords(records);
-  await dbClear();
-  for(const record of normalized) await dbPut(record);
-  setLoadingProgress(jsonEntries.length||1,jsonEntries.length||1,t("loadingProgress"));
+  await dbReplaceAll(normalized);
+  setLoadingProgress(syncTotalSteps,syncTotalSteps,t("loadingProgress"));
   return normalized.length;
 }
 
@@ -2636,20 +2667,6 @@ async function openManualDialog(year=null,month=null){
     else dialog.setAttribute("open","");
   }
 
-  if(state.folderHandle&&existing?.folderPdfAvailable&&!state.manualPdfBlob){
-    try{
-      if(await ensureFolderPermission(false)){
-        const pdfDirectory=await getFolderDirectory("pdfs",false);
-        const pdfHandle=await pdfDirectory.getFileHandle(`${key}.pdf`);
-        state.manualPdfBlob=await pdfHandle.getFile();
-        state.manualPdfName=state.manualPdfBlob.name||`${key}.pdf`;
-        updateManualPdfAttachment();
-      }
-    }catch(error){
-      if(error?.name!=="NotFoundError")console.warn(error);
-    }
-  }
-
   document.getElementById("manualYear").focus();
 }
 
@@ -3087,10 +3104,10 @@ async function saveManualRecord(closeAfterSave){
 
   try{
     await removeManualFolderPdf(key);
-    await dbPut(record);
     if(state.folderHandle){
       await syncRecordToFolder(record);
     }else{
+      await dbPut(record);
       downloadManualJson(record);
     }
     await refreshData();
@@ -3351,10 +3368,17 @@ async function refreshData({showProgress=false}={}){
   if(showProgress)setLoadingProgress(1,4,t("loadingProgress"));
   const normalizedRecords=await normalizeCacheRecords(cachedRecords);
   if(showProgress)setLoadingProgress(2,4,t("loadingProgress"));
-  if(normalizedRecords.length!==cachedRecords.length||normalizedRecords.some((record,index)=>periodKey(record)!==periodKey(cachedRecords[index]))){
-    await dbClear();
-    for(const record of normalizedRecords)await dbPut(record);
+  let cacheNeedsReplacement=normalizedRecords.length!==cachedRecords.length
+    ||normalizedRecords.some((record,index)=>periodKey(record)!==periodKey(cachedRecords[index]));
+  if(state.folderHandle){
+    for(const record of normalizedRecords){
+      if(record.folderPdfAvailable&&record.pdfBlob instanceof Blob){
+        delete record.pdfBlob;
+        cacheNeedsReplacement=true;
+      }
+    }
   }
+  if(cacheNeedsReplacement)await dbReplaceAll(normalizedRecords);
   if(showProgress)setLoadingProgress(3,4,t("loadingProgress"));
   state.records=normalizedRecords;
   state.records=sortRecords(state.records);
@@ -3433,15 +3457,15 @@ async function handlePdfFiles(files){
         if(!current.pdf_layout&&record.pdf_layout){current.pdf_layout=record.pdf_layout;changed=true;}
         if(!current.pdfBlob&&record.pdfBlob instanceof Blob){current.pdfBlob=record.pdfBlob;changed=true;}
         if(changed){
-          await dbPut(current);
           if(state.folderHandle)await syncRecordToFolder(current);
+          else await dbPut(current);
           success++;
         }else{
           skipped++;
         }
       }else{
-        await dbPut(record);
-        if(state.folderHandle) await syncRecordToFolder(record);
+        if(state.folderHandle)await syncRecordToFolder(record);
+        else await dbPut(record);
         success++;
       }
     }catch(error){
@@ -3493,8 +3517,8 @@ async function handleJsonFiles(files){
             continue;
           }
         }
-        await dbPut(record);
-        if(state.folderHandle) await syncRecordToFolder(record);
+        if(state.folderHandle)await syncRecordToFolder(record);
+        else await dbPut(record);
         success++;
       }
     }catch(error){
