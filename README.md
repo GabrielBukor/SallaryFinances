@@ -77,6 +77,12 @@ a selected Data folder, records are written to `records/YYYY-MM.json` and PDFs
 to `pdfs/YYYY-MM.pdf`. Without a selected folder, Save keeps the record in the
 browser and downloads `YYYY-MM.json`.
 
+Scanned **Import PDF** files use Tesseract OCR with the combined Slovak and
+English language models (`slk+eng`). The Import menu includes an optional
+**Multiple OCR passes (slower)** checkbox. When enabled, each scanned page is
+evaluated with several page-segmentation modes and the most reliable result is
+used. Text-based PDFs remain on the direct PDF-text path and do not invoke OCR.
+
 ## Data storage
 
 ### Folder authorization

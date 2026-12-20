@@ -9,6 +9,7 @@ const CHART_MODE_KEY = "salary-chart-mode";
 const CHART_VISIBLE_SERIES_KEY = "salary-chart-visible-series";
 const PERIOD_FROM_KEY = "salary-period-from";
 const PERIOD_TO_KEY = "salary-period-to";
+const PDF_OCR_MULTI_PASS_KEY = "salary-pdf-ocr-multi-pass";
 const DEFAULT_SALARY_SERIES = [
   "salary.total_cost_celkova_cena_prace",
   "salary.gross_hruba_mzda",
@@ -34,6 +35,7 @@ const I18N = {
     brandEyebrow: "Osobné financie", brandTitle: "Mzdy",
     seriesTitle: "Graf – série", selectAll: "Vybrať všetko", clearAll: "Zrušiť všetko",
     storageLabel: "Lokálne úložisko", importData: "Importovať", importPdf: "Importovať PDF", importJson: "Importovať JSON", importManually: "Zadať ručne",
+    pdfOcrOptions: "Možnosti OCR PDF", pdfOcrModels: "OCR modely: SK + EN", pdfOcrMultiPass: "Viac prechodov OCR (pomalšie)",
     payslipEyebrow: "Výplatné pásky", pageTitle: "Prehľad miezd a odmien",
     period: "Obdobie", periodFrom: "Od", periodTo: "Do",
     latestMonth: "Najnovší mesiac", grossSalary: "Hrubá mzda",
@@ -143,6 +145,7 @@ const I18N = {
     brandEyebrow: "Personal finance", brandTitle: "Salary",
     seriesTitle: "Chart series", selectAll: "Select all", clearAll: "Clear all",
     storageLabel: "Local storage", importData: "Import", importPdf: "Import PDF", importJson: "Import JSON", importManually: "Enter manually",
+    pdfOcrOptions: "PDF OCR options", pdfOcrModels: "OCR models: SK + EN", pdfOcrMultiPass: "Multiple OCR passes (slower)",
     payslipEyebrow: "Payslips", pageTitle: "Salary and rewards overview",
     period: "Period", periodFrom: "From", periodTo: "To",
     latestMonth: "Latest month", grossSalary: "Gross salary",
@@ -1566,15 +1569,64 @@ async function createTesseractWorker(){
   const api=module.default||module;
   const createWorker=api.createWorker;
   if(typeof createWorker!=="function")throw new Error("Tesseract createWorker is unavailable");
-  try{
-    return await createWorker("slk",1,{});
-  }catch(error){
-    console.warn("Slovak OCR language unavailable; retrying with English",error);
-    return await createWorker("eng",1,{});
+  let lastError=null;
+  for(const languages of ["slk+eng","slk","eng"]){
+    try{
+      return await createWorker(languages,1,{});
+    }catch(error){
+      lastError=error;
+      console.warn(`Tesseract OCR language pack failed: ${languages}`,error);
+    }
   }
+  throw lastError||new Error("Tesseract OCR languages are unavailable");
 }
 
-async function ocrPdfPages(file){
+function numericFieldCount(record){
+  let count=0;
+  for(const section of ["salary","components","deductions","leave"]){
+    for(const value of Object.values(record?.[section]||{})){
+      if(typeof value==="number"&&Number.isFinite(value))count++;
+    }
+  }
+  return count;
+}
+
+function scoreOcrText(text,fileName,confidence=0){
+  let score=Number.isFinite(confidence)?confidence:0;
+  const period=periodFromText(text,fileName);
+  if(period.year)score+=120;
+  if(period.month)score+=120;
+  const layout=classifyLayout(text);
+  if(layout!=="unknown"){
+    score+=240;
+    try{
+      score+=numericFieldCount(parsePayslipText(text,fileName))*80;
+    }catch(error){
+      // Confidence and known labels still score partial OCR text.
+    }
+  }
+  score+=extractRawLabels(text).length*24;
+  score+=decimalValues(text).length*3;
+  return score;
+}
+
+async function recognizePdfPage(worker,canvas,fileName,multiPass){
+  const modes=multiPass?[3,6,4]:[6];
+  let best={text:"",score:-Infinity};
+  for(const pageSegMode of modes){
+    await worker.setParameters({
+      tessedit_pageseg_mode:String(pageSegMode),
+      preserve_interword_spaces:"1"
+    });
+    const result=await worker.recognize(canvas);
+    const text=String(result?.data?.text||"").trim();
+    const score=scoreOcrText(text,fileName,result?.data?.confidence);
+    if(score>best.score)best={text,score};
+  }
+  return best.text;
+}
+
+async function ocrPdfPages(file,{multiPass=false}={}){
   const pdfjsLib=await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs");
   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
   const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
@@ -1583,15 +1635,16 @@ async function ocrPdfPages(file){
   try{
     for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
       const page=await pdf.getPage(pageNumber);
-      const viewport=page.getViewport({scale:1.5});
+      const viewport=page.getViewport({scale:2.5});
       const canvas=document.createElement("canvas");
       canvas.width=Math.ceil(viewport.width);
       canvas.height=Math.ceil(viewport.height);
       const context=canvas.getContext("2d",{alpha:false});
       if(!context)throw new Error("Canvas is unavailable");
+      context.fillStyle="#ffffff";
+      context.fillRect(0,0,canvas.width,canvas.height);
       await page.render({canvasContext:context,viewport}).promise;
-      const result=await worker.recognize(canvas);
-      const text=String(result?.data?.text||"").trim();
+      const text=await recognizePdfPage(worker,canvas,file.name,multiPass);
       if(text)pages.push(text);
       canvas.width=0;
       canvas.height=0;
@@ -1602,14 +1655,14 @@ async function ocrPdfPages(file){
   return pages.join("\n");
 }
 
-async function parsePdf(file){
+async function parsePdf(file,{ocrMultiPass=false}={}){
   const text=await extractPdfText(file);
   try{
     return parsePayslipText(text,file.name,file);
   }catch(error){
     let ocrText="";
     try{
-      ocrText=await ocrPdfPages(file);
+      ocrText=await ocrPdfPages(file,{multiPass:ocrMultiPass});
       if(ocrText)return parsePayslipText(ocrText,file.name,file);
     }catch(ocrError){
       console.warn("PDF OCR fallback failed",ocrError);
@@ -3441,12 +3494,13 @@ async function handlePdfFiles(files){
   let success=0;
   let skipped=0;
   const eligibleFiles=[...files].filter(file=>file.name.toLowerCase().endsWith(".pdf"));
+  const ocrMultiPass=document.getElementById("pdfOcrMultiPass")?.checked===true;
   setLoadingProgress(0,eligibleFiles.length);
   for(let index=0;index<eligibleFiles.length;index++){
     const file=eligibleFiles[index];
     if(!file.name.toLowerCase().endsWith(".pdf"))continue;
     try{
-      const record=await parsePdf(file);
+      const record=await parsePdf(file,{ocrMultiPass});
       record.id=recordId(record);
       if(!record.id||!isValidMonthlyRecord(record)){skipped++;continue;}
       const existing=await dbGetAll();
@@ -3564,10 +3618,13 @@ document.getElementById("readmeDialogClose").addEventListener("click",()=>docume
 document.getElementById("readmeDialog").addEventListener("click",event=>{if(event.target===event.currentTarget)event.currentTarget.close();});
 
 const pdfInput=document.getElementById("importPdfInput");
-document.getElementById("importPdfButton").addEventListener("click",()=>pdfInput.click());
+const pdfOcrMultiPass=document.getElementById("pdfOcrMultiPass");
+pdfOcrMultiPass.checked=localStorage.getItem(PDF_OCR_MULTI_PASS_KEY)==="true";
+pdfOcrMultiPass.addEventListener("change",()=>{
+  localStorage.setItem(PDF_OCR_MULTI_PASS_KEY,String(pdfOcrMultiPass.checked));
+});
 pdfInput.addEventListener("change",()=>withLoading(t("pdfLoading"),()=>handlePdfFiles([...pdfInput.files])).finally(()=>pdfInput.value=""));
 const jsonInput=document.getElementById("importJsonInput");
-document.getElementById("importJsonButton").addEventListener("click",()=>jsonInput.click());
 jsonInput.addEventListener("change",()=>withLoading(t("jsonImported"),()=>handleJsonFiles([...jsonInput.files])).finally(()=>jsonInput.value=""));
 const manualPdfInput=document.getElementById("manualPdfInput");
 document.getElementById("manualAttachPdf").addEventListener("click",()=>{

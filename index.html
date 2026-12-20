@@ -61,6 +61,13 @@
             <button id="importMenuButton" class="header-import-button" type="button" aria-haspopup="menu" aria-expanded="false" data-i18n="importData" data-i18n-title="importTooltip" title="Import a PDF payslip or a JSON data file">Importovať</button>
             <div id="importMenu" class="import-menu" role="menu" hidden>
               <button id="importPdfButton" type="button" role="menuitem" data-i18n="importPdf">Importovať PDF</button>
+              <div class="import-ocr-options" role="group" aria-label="PDF OCR options" data-i18n-aria-label="pdfOcrOptions">
+                <span class="import-ocr-models" data-i18n="pdfOcrModels">OCR modely: SK + EN</span>
+                <label class="import-ocr-option">
+                  <input id="pdfOcrMultiPass" type="checkbox">
+                  <span data-i18n="pdfOcrMultiPass">Viac prechodov OCR (pomalšie)</span>
+                </label>
+              </div>
               <button id="importJsonButton" type="button" role="menuitem" data-i18n="importJson">Importovať JSON</button>
               <button id="importManualButton" type="button" role="menuitem" data-i18n="importManually">Zadať ručne</button>
             </div>
