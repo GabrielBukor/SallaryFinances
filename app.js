@@ -27,6 +27,7 @@ const SIDEBAR_COLLAPSED_KEY = "salary-sidebar-collapsed";
 const FALLBACK_PAYSLIPS_KEY = "salary-browser-client-payslips-fallback";
 const FALLBACK_SETTINGS_KEY = "salary-browser-client-settings-fallback";
 const SVG_NS = "http://www.w3.org/2000/svg";
+const OCR_AUTO_APPROVE_CONFIDENCE=90;
 
 const colors = ["#4f7cff", "#20a779", "#805ad5", "#ed8a3a", "#d94f70", "#39a6b7", "#7a9e4a"];
 
@@ -36,6 +37,14 @@ const I18N = {
     seriesTitle: "Graf – série", selectAll: "Vybrať všetko", clearAll: "Zrušiť všetko",
     storageLabel: "Lokálne úložisko", importData: "Importovať", importPdf: "Importovať PDF", importJson: "Importovať JSON", importManually: "Zadať ručne",
     pdfOcrOptions: "Možnosti OCR PDF", pdfOcrModels: "OCR modely: SK + EN", pdfOcrMultiPass: "Viac prechodov OCR (pomalšie)",
+    ocrReviewTitle: "Kontrola rozpoznaných hodnôt",
+    ocrReviewDescription: "Len schválené hodnoty sa použijú do formulára. Každú navrhovanú hodnotu môžete upraviť.",
+    ocrReviewApprove: "Použiť hodnotu",
+    ocrReviewAutoApproved: "Automaticky schválené",
+    ocrReviewConfidence: "Istota",
+    ocrReviewNoEvidence: "Nenašiel sa zdrojový výrez",
+    ocrReviewEvidence: "Výrez zo zdroja",
+    ocrReviewParseFailed: "Rozpoznanie sa nepodarilo. PDF zostáva priložený a môžete hodnoty vyplniť ručne.",
     payslipEyebrow: "Výplatné pásky", pageTitle: "Prehľad miezd a odmien",
     period: "Obdobie", periodFrom: "Od", periodTo: "Do",
     latestMonth: "Najnovší mesiac", grossSalary: "Hrubá mzda",
@@ -146,6 +155,14 @@ const I18N = {
     seriesTitle: "Chart series", selectAll: "Select all", clearAll: "Clear all",
     storageLabel: "Local storage", importData: "Import", importPdf: "Import PDF", importJson: "Import JSON", importManually: "Enter manually",
     pdfOcrOptions: "PDF OCR options", pdfOcrModels: "OCR models: SK + EN", pdfOcrMultiPass: "Multiple OCR passes (slower)",
+    ocrReviewTitle: "Review recognized values",
+    ocrReviewDescription: "Only approved values are applied to the form. You can edit every proposed value.",
+    ocrReviewApprove: "Use value",
+    ocrReviewAutoApproved: "Auto-approved",
+    ocrReviewConfidence: "Confidence",
+    ocrReviewNoEvidence: "No source crop found",
+    ocrReviewEvidence: "Source crop",
+    ocrReviewParseFailed: "Recognition failed. The PDF remains attached and you can enter the values manually.",
     payslipEyebrow: "Payslips", pageTitle: "Salary and rewards overview",
     period: "Period", periodFrom: "From", periodTo: "To",
     latestMonth: "Latest month", grossSalary: "Gross salary",
@@ -341,6 +358,33 @@ const MANUAL_FIELD_SECTIONS = [
   }
 ];
 
+const OCR_FIELD_PATTERNS = {
+  "period.year":["obdobie","za obdobie","ročný"],
+  "period.month":["obdobie","za obdobie","mesačná mzda","mesiac"],
+  "employee.personnel_number":["osobné číslo","osobne cislo","osobné č.","osobne c.","personal number"],
+  "employee.name":["meno a priezvisko","zamestnanec","employee name"],
+  "salary.gross_hruba_mzda":["hrubá mzda","hruba mzda"],
+  "salary.net_cista_mzda_before_cuts":["čistá mzda","cista mzda"],
+  "salary.net_payment_to_account":["mzda na účet","mzda na ucet","finančný prevod","financny prevod"],
+  "salary.total_cost_celkova_cena_prace":["celková cena práce","celkova cena prace"],
+  "components.project_premium":["projektová prémia","projektova premia","proj. prémia","proj. premia","var. odmena","variabilná odmena"],
+  "components.bonus":["bonus","bonusy"],
+  "components.overtime":["nadčasy","nadcasy","nadčas","nadcas"],
+  "components.christmas_reward":["vianočná odmena","vianocna odmena"],
+  "components.other_reward":["iná odmena","ina odmena","odmena za cestu","odmena za služ. cestu"],
+  "deductions.mip_shares":["mip","zrážka mip","zrazka mip"],
+  "deductions.canteen_meal_allowance":["stravné","stravne","stravná jednotka","stravna jednotka"],
+  "deductions.dds_employee":["dds zamestnanec","dds zc"],
+  "deductions.dds_employer":["dds zamestnávateľ","dds zamestnavatel","dds zl"],
+  "leave.remaining_days":["d-zostat","zostatok dovolenky","ostávajúca dovolenka","ostavajuca dovolenka"],
+  "leave.entitlement_days":["d-nárok","d-narok","nárok dovolenky","narok dovolenky"],
+  "leave.used_days":["d-čerpaná","d-cerpana","čerpaná dovolenka","cerpana dovolenka"],
+  "leave.carried_over_days":["d-min.r.","dovolenka z minulého roku","dovolenka z minuleho roku"],
+  "leave.adjustment_days":["d-dodat.","dodatočné dni","dodatocne dni"],
+  "leave.reduced_days":["d-krátená","d-kratena","krátky zostatok","kratky zostatok"],
+  "leave.total_remaining_days":["celkový zostatok","celkovy zostatok","d-celk"]
+};
+
 const state = {
   language: localStorage.getItem("salary-client-language") === "en" ? "en" : "sk",
   records: [],
@@ -360,7 +404,8 @@ const state = {
   manualPdfRemoved:false,
   manualPdfIsNew:false,
   manualPdfProcessing:false,
-  manualPdfProcessingText:""
+  manualPdfProcessingText:"",
+  manualOcrReviewCandidates:[]
 };
 
 function getStoredChartMode(){
@@ -1610,9 +1655,55 @@ function scoreOcrText(text,fileName,confidence=0){
   return score;
 }
 
-async function recognizePdfPage(worker,canvas,fileName,multiPass){
+function copyReviewBbox(bbox){
+  if(!bbox)return null;
+  const x0=Number(bbox.x0??bbox.left),y0=Number(bbox.y0??bbox.top);
+  const x1=Number(bbox.x1??bbox.right),y1=Number(bbox.y1??bbox.bottom);
+  if(![x0,y0,x1,y1].every(Number.isFinite)||x1<=x0||y1<=y0)return null;
+  return {x0,y0,x1,y1};
+}
+
+function extractTesseractReviewLines(data){
+  const directLines=Array.isArray(data?.lines)?data.lines:[];
+  const lines=directLines.map(line=>({
+    text:String(line?.text||"").trim(),
+    confidence:Number(line?.confidence),
+    bbox:copyReviewBbox(line?.bbox)
+  })).filter(line=>line.text&&line.bbox);
+  if(lines.length)return lines;
+
+  const words=(Array.isArray(data?.words)?data.words:[]).map(word=>({
+    text:String(word?.text||"").trim(),
+    confidence:Number(word?.confidence),
+    bbox:copyReviewBbox(word?.bbox)
+  })).filter(word=>word.text&&word.bbox).sort((a,b)=>a.bbox.y0-b.bbox.y0||a.bbox.x0-b.bbox.x0);
+  const groups=[];
+  for(const word of words){
+    const current=groups.at(-1);
+    const lineHeight=Math.max(8,word.bbox.y1-word.bbox.y0);
+    if(current&&Math.abs(current.bbox.y0-word.bbox.y0)<=Math.max(7,lineHeight*.45)){
+      current.items.push(word);
+      current.bbox.x0=Math.min(current.bbox.x0,word.bbox.x0);
+      current.bbox.y0=Math.min(current.bbox.y0,word.bbox.y0);
+      current.bbox.x1=Math.max(current.bbox.x1,word.bbox.x1);
+      current.bbox.y1=Math.max(current.bbox.y1,word.bbox.y1);
+    }else{
+      groups.push({items:[word],bbox:{...word.bbox}});
+    }
+  }
+  return groups.map(group=>{
+    const confidences=group.items.map(item=>item.confidence).filter(Number.isFinite);
+    return {
+      text:group.items.sort((a,b)=>a.bbox.x0-b.bbox.x0).map(item=>item.text).join(" "),
+      confidence:confidences.length?confidences.reduce((a,b)=>a+b,0)/confidences.length:0,
+      bbox:group.bbox
+    };
+  });
+}
+
+async function recognizePdfPage(worker,canvas,fileName,multiPass,{includeReview=false}={}){
   const modes=multiPass?[3,6,4]:[6];
-  let best={text:"",score:-Infinity};
+  let best={text:"",score:-Infinity,confidence:0,lines:[]};
   for(const pageSegMode of modes){
     await worker.setParameters({
       tessedit_pageseg_mode:String(pageSegMode),
@@ -1621,17 +1712,25 @@ async function recognizePdfPage(worker,canvas,fileName,multiPass){
     const result=await worker.recognize(canvas);
     const text=String(result?.data?.text||"").trim();
     const score=scoreOcrText(text,fileName,result?.data?.confidence);
-    if(score>best.score)best={text,score};
+    if(score>best.score){
+      best={
+        text,
+        score,
+        confidence:Number(result?.data?.confidence)||0,
+        lines:includeReview?extractTesseractReviewLines(result?.data):[]
+      };
+    }
   }
-  return best.text;
+  return best;
 }
 
-async function ocrPdfPages(file,{multiPass=false}={}){
+async function ocrPdfPages(file,{multiPass=false,includeReview=false}={}){
   const pdfjsLib=await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs");
   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
   const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
   const worker=await createTesseractWorker();
   const pages=[];
+  const reviewPages=[];
   try{
     for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
       const page=await pdf.getPage(pageNumber);
@@ -1644,15 +1743,111 @@ async function ocrPdfPages(file,{multiPass=false}={}){
       context.fillStyle="#ffffff";
       context.fillRect(0,0,canvas.width,canvas.height);
       await page.render({canvasContext:context,viewport}).promise;
-      const text=await recognizePdfPage(worker,canvas,file.name,multiPass);
-      if(text)pages.push(text);
-      canvas.width=0;
-      canvas.height=0;
+      const recognition=await recognizePdfPage(worker,canvas,file.name,multiPass,{includeReview});
+      if(recognition.text)pages.push(recognition.text);
+      if(includeReview){
+        reviewPages.push({pageNumber,canvas,lines:recognition.lines,confidence:recognition.confidence});
+      }else{
+        canvas.width=0;
+        canvas.height=0;
+      }
     }
+  }catch(error){
+    if(includeReview)disposeManualReviewPages(reviewPages);
+    throw error;
   }finally{
     await worker.terminate();
   }
-  return pages.join("\n");
+  const text=pages.join("\n");
+  return includeReview?{text,pages:reviewPages}:text;
+}
+
+function multiplyPdfTransforms(left,right){
+  return [
+    left[0]*right[0]+left[2]*right[1],
+    left[1]*right[0]+left[3]*right[1],
+    left[0]*right[2]+left[2]*right[3],
+    left[1]*right[2]+left[3]*right[3],
+    left[0]*right[4]+left[2]*right[5]+left[4],
+    left[1]*right[4]+left[3]*right[5]+left[5]
+  ];
+}
+
+function buildPdfTextReviewLines(items,viewport,pdfjsLib){
+  const lines=[];
+  for(const item of items){
+    if(typeof item?.str!=="string"||!item.str.trim()||!Array.isArray(item.transform))continue;
+    const transformed=pdfjsLib.Util?.transform
+      ? pdfjsLib.Util.transform(viewport.transform,item.transform)
+      : multiplyPdfTransforms(viewport.transform,item.transform);
+    const x=Number(transformed[4]),baseline=Number(transformed[5]);
+    const height=Math.max(8,Math.hypot(Number(transformed[2])||0,Number(transformed[3])||0));
+    const width=Math.max(4,Number(item.width||0)*viewport.scale);
+    const bbox={x0:x,y0:baseline-height*.9,x1:x+width,y1:baseline+height*.2};
+    const previous=lines.at(-1);
+    if(previous&&Math.abs(previous.baseline-baseline)<=Math.max(5,height*.45)){
+      previous.text=`${previous.text} ${item.str}`.trim();
+      previous.bbox.x0=Math.min(previous.bbox.x0,bbox.x0);
+      previous.bbox.y0=Math.min(previous.bbox.y0,bbox.y0);
+      previous.bbox.x1=Math.max(previous.bbox.x1,bbox.x1);
+      previous.bbox.y1=Math.max(previous.bbox.y1,bbox.y1);
+      previous.baseline=Math.max(previous.baseline,baseline);
+    }else{
+      lines.push({text:item.str.trim(),confidence:100,bbox,baseline});
+    }
+  }
+  return lines.map(({baseline,...line})=>line);
+}
+
+async function extractPdfTextReviewPages(file){
+  const pdfjsLib=await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs");
+  pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
+  const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+  const pages=[];
+  try{
+    for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
+      const page=await pdf.getPage(pageNumber);
+      const viewport=page.getViewport({scale:2});
+      const canvas=document.createElement("canvas");
+      canvas.width=Math.ceil(viewport.width);
+      canvas.height=Math.ceil(viewport.height);
+      const context=canvas.getContext("2d",{alpha:false});
+      if(!context)throw new Error("Canvas is unavailable");
+      context.fillStyle="#ffffff";
+      context.fillRect(0,0,canvas.width,canvas.height);
+      await page.render({canvasContext:context,viewport}).promise;
+      const content=await page.getTextContent();
+      pages.push({
+        pageNumber,
+        canvas,
+        lines:buildPdfTextReviewLines(content.items||[],viewport,pdfjsLib),
+        confidence:100
+      });
+    }
+    return pages;
+  }catch(error){
+    for(const page of pages){
+      page.canvas.width=0;
+      page.canvas.height=0;
+    }
+    throw error;
+  }
+}
+
+async function parsePdfForManualReview(file){
+  const text=await extractPdfText(file);
+  try{
+    const record=parsePayslipText(text,file.name,file);
+    return {record,reviewPages:await extractPdfTextReviewPages(file)};
+  }catch(error){
+    const ocr=await ocrPdfPages(file,{multiPass:true,includeReview:true});
+    try{
+      return {record:parsePayslipText(ocr.text,file.name,file),reviewPages:ocr.pages};
+    }catch(ocrError){
+      disposeManualReviewPages(ocr.pages);
+      throw ocrError;
+    }
+  }
 }
 
 async function parsePdf(file,{ocrMultiPass=false}={}){
@@ -2693,6 +2888,7 @@ function renderManualSections(record){
 
 async function openManualDialog(year=null,month=null){
   const records=await dbGetAll();
+  clearManualOcrReview();
   const now=new Date();
   const selectedYear=Number(year||now.getFullYear());
   const selectedMonth=Number(month||now.getMonth()+1);
@@ -2723,50 +2919,309 @@ async function openManualDialog(year=null,month=null){
   document.getElementById("manualYear").focus();
 }
 
-function setManualFieldValue(sectionKey,key,value){
-  if(value==null)return false;
-  const input=document.querySelector(`[data-manual-section="${sectionKey}"][data-manual-key="${key}"]`);
-  if(!input)return false;
-  if(typeof input.value==="string"&&input.value.trim()!=="")return false;
-  if(typeof value==="number"&&Number.isFinite(value)){
-    input.value=String(value);
-    return true;
-  }
-  if(typeof value==="string"&&value.trim()!==""){
-    input.value=value.trim();
-    return true;
-  }
-  return false;
+function normalizeOcrSearchText(value){
+  return String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()
+    .replace(/\s+/g," ").trim();
 }
 
-function applyParsedPayslipToManualDialog(parsed){
-  if(!parsed)return;
-  if(parsed.period?.year)document.getElementById("manualYear").value=String(parsed.period.year);
-  if(parsed.period?.month)document.getElementById("manualMonth").value=String(parsed.period.month);
+function manualReviewFieldLabel(candidate){
+  if(candidate.sectionKey==="period"){
+    return candidate.key==="year"?t("manualYear"):t("manualMonth");
+  }
+  const section=MANUAL_FIELD_SECTIONS.find(item=>item.key===candidate.sectionKey);
+  const field=section?.fields.find(item=>item.key===candidate.key);
+  if(field)return manualFieldLabel(candidate.sectionKey,field);
+  return fieldLabel(`${candidate.sectionKey}.${candidate.key}`);
+}
 
+function parsedReviewCandidates(parsed){
+  const candidates=[];
+  if(parsed.period?.year)candidates.push({sectionKey:"period",key:"year",value:parsed.period.year,numeric:true});
+  if(parsed.period?.month)candidates.push({sectionKey:"period",key:"month",value:parsed.period.month,numeric:true});
   for(const section of MANUAL_FIELD_SECTIONS){
-    const parsedSection=parsed[section.key];
-    if(!parsedSection||typeof parsedSection!=="object")continue;
+    const values=parsed?.[section.key];
+    if(!values||typeof values!=="object")continue;
     for(const field of section.fields){
-      setManualFieldValue(section.key,field.key,parsedSection[field.key]);
+      const value=values[field.key];
+      if(value===null||value===undefined||value==="")continue;
+      candidates.push({sectionKey:section.key,key:field.key,value,numeric:field.type==="number"});
+    }
+  }
+  return candidates;
+}
+
+function reviewLineMatchesValue(text,candidate){
+  const normalized=normalizeOcrSearchText(text);
+  if(candidate.sectionKey==="period"&&candidate.key==="month"){
+    const month=Number(candidate.value);
+    if(!Number.isInteger(month)||month<1||month>12)return false;
+    const labels=[monthNames.sk[month-1],monthNames.en[month-1]];
+    return labels.some(label=>normalized.includes(normalizeOcrSearchText(label)));
+  }
+  if(candidate.sectionKey==="period"&&candidate.key==="year"){
+    return new RegExp(`(?:^|\\D)${candidate.value}(?:\\D|$)`).test(normalized);
+  }
+  if(!candidate.numeric)return normalized.includes(normalizeOcrSearchText(candidate.value));
+  const values=decimalValues(text).map(parseDecimal).filter(Number.isFinite);
+  return values.some(value=>Math.abs(value-Math.abs(Number(candidate.value)))<0.01);
+}
+
+function findReviewEvidence(candidate,reviewPages){
+  const path=`${candidate.sectionKey}.${candidate.key}`;
+  const patterns=(OCR_FIELD_PATTERNS[path]||manualReviewFieldLabel(candidate).split(/\s+/))
+    .map(normalizeOcrSearchText)
+    .filter(Boolean);
+  let best=null;
+  for(const page of reviewPages||[]){
+    for(const line of page.lines||[]){
+      const normalized=normalizeOcrSearchText(line.text);
+      const labelHit=patterns.some(pattern=>normalized.includes(pattern));
+      const valueHit=reviewLineMatchesValue(line.text,candidate);
+      if(!labelHit&&!valueHit)continue;
+      const confidence=Number(line.confidence)||0;
+      const score=(labelHit?100:0)+(valueHit?140:0)+(labelHit&&valueHit?80:0)+confidence;
+      if(!best||score>best.score){
+        best={page,line,labelHit,valueHit,score,confidence:Math.max(0,Math.min(100,confidence-(labelHit?0:3)-(valueHit?0:18)))};
+      }
+    }
+  }
+  return best;
+}
+
+function cropManualReviewEvidence(page,bbox){
+  if(!page?.canvas||!bbox)return "";
+  const sourceWidth=page.canvas.width,sourceHeight=page.canvas.height;
+  const marginX=30,marginY=22;
+  const x0=Math.max(0,Math.floor(bbox.x0-marginX));
+  const y0=Math.max(0,Math.floor(bbox.y0-marginY));
+  const x1=Math.min(sourceWidth,Math.ceil(bbox.x1+marginX));
+  const y1=Math.min(sourceHeight,Math.ceil(bbox.y1+marginY));
+  const width=Math.max(1,x1-x0),height=Math.max(1,y1-y0);
+  const output=document.createElement("canvas");
+  const scale=Math.min(1,640/width);
+  output.width=Math.max(1,Math.round(width*scale));
+  output.height=Math.max(1,Math.round(height*scale));
+  const context=output.getContext("2d");
+  if(!context)return "";
+  context.drawImage(page.canvas,x0,y0,width,height,0,0,output.width,output.height);
+  return output.toDataURL("image/png");
+}
+
+function disposeManualReviewPages(pages){
+  for(const page of pages||[]){
+    if(page.canvas){
+      page.canvas.width=0;
+      page.canvas.height=0;
+    }
+  }
+}
+
+function manualReviewTarget(candidate){
+  if(candidate.sectionKey==="period"){
+    return document.getElementById(candidate.key==="year"?"manualYear":"manualMonth");
+  }
+  return document.querySelector(`[data-manual-section="${candidate.sectionKey}"][data-manual-key="${candidate.key}"]`);
+}
+
+function parseManualReviewCandidateValue(candidate,rawValue){
+  if(candidate.numeric){
+    const value=parseManualNumber(rawValue);
+    if(value===null)return null;
+    if(candidate.sectionKey==="period"&&candidate.key==="month"){
+      if(!Number.isInteger(value)||value<1||value>12)return null;
+    }
+    if(candidate.sectionKey==="period"&&candidate.key==="year"){
+      if(!Number.isInteger(value)||value<1990||value>2100)return null;
+    }
+    return value;
+  }
+  const value=String(rawValue??"").trim();
+  return value||null;
+}
+
+function manualValuesEqual(left,right,candidate){
+  if(candidate.numeric){
+    const a=Number(left),b=Number(right);
+    return Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<0.0001;
+  }
+  return String(left??"").trim()===String(right??"").trim();
+}
+
+function applyManualReviewCandidate(candidate,value,{remember=true,onlyIfBlank=false}={}){
+  const target=manualReviewTarget(candidate);
+  if(!target)return false;
+  if(onlyIfBlank&&String(target.value??"").trim()!=="")return false;
+  if(remember)candidate.previousValue=target.value;
+  target.value=String(value);
+  candidate.appliedValue=String(value);
+  return true;
+}
+
+function clearManualOcrReview(){
+  state.manualOcrReviewCandidates=[];
+  const panel=document.getElementById("manualOcrReview");
+  const list=document.getElementById("manualOcrReviewList");
+  if(list)list.innerHTML="";
+  if(panel)panel.hidden=true;
+}
+
+function renderManualOcrReview(){
+  const panel=document.getElementById("manualOcrReview");
+  const list=document.getElementById("manualOcrReviewList");
+  if(!panel||!list)return;
+  list.innerHTML="";
+  if(!state.manualOcrReviewCandidates.length){
+    panel.hidden=true;
+    return;
+  }
+  panel.hidden=false;
+
+  state.manualOcrReviewCandidates.forEach((candidate,index)=>{
+    const row=document.createElement("article");
+    row.className="manual-ocr-review-row";
+
+    const evidence=document.createElement("div");
+    evidence.className="manual-ocr-evidence";
+    if(candidate.evidenceCrop){
+      const image=document.createElement("img");
+      image.className="manual-ocr-evidence-img";
+      image.src=candidate.evidenceCrop;
+      image.alt=`${t("ocrReviewEvidence")}: ${manualReviewFieldLabel(candidate)}`;
+      evidence.appendChild(image);
+    }else{
+      const empty=document.createElement("span");
+      empty.className="manual-ocr-no-evidence";
+      empty.textContent=t("ocrReviewNoEvidence");
+      evidence.appendChild(empty);
+    }
+    const confidence=document.createElement("span");
+    confidence.className=`manual-ocr-confidence${candidate.confidence>=90?" high":candidate.confidence>=70?" medium":""}`;
+    confidence.textContent=`${t("ocrReviewConfidence")}: ${Math.round(candidate.confidence)}%`;
+    evidence.appendChild(confidence);
+
+    const editor=document.createElement("div");
+    editor.className="manual-ocr-editor";
+    const label=document.createElement("span");
+    label.className="manual-ocr-field-name";
+    label.textContent=manualReviewFieldLabel(candidate);
+    const path=document.createElement("span");
+    path.className="manual-ocr-field-path";
+    path.textContent=`${candidate.sectionKey}.${candidate.key}`;
+    const input=document.createElement("input");
+    input.className="manual-ocr-value";
+    input.type=candidate.numeric?"number":"text";
+    if(candidate.numeric)input.step="0.01";
+    input.value=String(candidate.value??"");
+    input.setAttribute("aria-label",manualReviewFieldLabel(candidate));
+    const approval=document.createElement("label");
+    approval.className="manual-ocr-approval";
+    const checkbox=document.createElement("input");
+    checkbox.type="checkbox";
+    checkbox.checked=candidate.approved===true;
+    const approvalText=document.createElement("span");
+    approvalText.textContent=t("ocrReviewApprove");
+    approval.append(checkbox,approvalText);
+    if(candidate.autoApproved){
+      const auto=document.createElement("span");
+      auto.className="manual-ocr-auto";
+      auto.textContent=t("ocrReviewAutoApproved");
+      editor.append(label,path,input,approval,auto);
+    }else{
+      editor.append(label,path,input,approval);
     }
 
-    const fieldList=document.querySelector(`.manual-field-list[data-manual-section="${section.key}"]`);
-    if(!fieldList)continue;
-    const knownKeys=new Set(section.fields.map(field=>field.key));
-    for(const [key,value] of Object.entries(parsedSection)){
-      if(knownKeys.has(key)||value==null)continue;
-      const existingRow=[...fieldList.querySelectorAll("[data-manual-custom-name]")]
-        .find(input=>normalizeManualCustomKey(input.value||"")===normalizeManualCustomKey(key));
-      if(existingRow)continue;
-      const numberType=["salary","components","deductions","leave"].includes(section.key)&&typeof value==="number";
-      addManualCustomRow(section.key,key,value,numberType?"number":"text",fieldList);
+    checkbox.addEventListener("change",()=>{
+      const target=manualReviewTarget(candidate);
+      if(checkbox.checked){
+        const value=parseManualReviewCandidateValue(candidate,input.value);
+        if(value===null){
+          checkbox.checked=false;
+          input.focus();
+          return;
+        }
+        candidate.value=value;
+        candidate.approved=true;
+        applyManualReviewCandidate(candidate,value,{remember:true});
+      }else{
+        candidate.approved=false;
+        if(target&&candidate.appliedValue!==undefined&&manualValuesEqual(target.value,candidate.appliedValue,candidate)){
+          target.value=candidate.previousValue??(candidate.sectionKey==="period"?"":target.value);
+        }
+      }
+    });
+    input.addEventListener("change",()=>{
+      const value=parseManualReviewCandidateValue(candidate,input.value);
+      if(value===null)return;
+      candidate.value=value;
+      if(candidate.approved)applyManualReviewCandidate(candidate,value,{remember:false});
+    });
+
+    row.append(evidence,editor);
+    row.dataset.reviewIndex=String(index);
+    list.appendChild(row);
+  });
+}
+
+function buildManualOcrReview(parsed,reviewPages){
+  const pages=reviewPages||[];
+  const candidates=parsedReviewCandidates(parsed);
+  for(const candidate of candidates){
+    const evidence=findReviewEvidence(candidate,pages);
+    candidate.confidence=evidence?.valueHit?evidence.confidence:0;
+    candidate.evidenceCrop=evidence?.line&&evidence?.page
+      ? cropManualReviewEvidence(evidence.page,evidence.line.bbox)
+      : "";
+    candidate.approved=false;
+    candidate.autoApproved=false;
+    const target=manualReviewTarget(candidate);
+    const canAutoApprove= candidate.confidence>=OCR_AUTO_APPROVE_CONFIDENCE
+      &&(candidate.sectionKey==="period"||(target&&String(target.value??"").trim()===""));
+    if(canAutoApprove){
+      candidate.autoApproved=true;
+      candidate.approved=true;
+      applyManualReviewCandidate(candidate,candidate.value,{remember:true});
     }
+  }
+  state.manualOcrReviewCandidates=candidates;
+  disposeManualReviewPages(pages);
+  renderManualOcrReview();
+}
+
+async function parseManualPhotoReview(file,pdfBlob){
+  if(!(file instanceof Blob))return;
+  const decoded=await decodeManualCameraImage(file);
+  let worker=null;
+  const pages=[];
+  let canvas=null;
+  try{
+    worker=await createTesseractWorker();
+    const maxDimension=2400;
+    const scale=Math.min(1,maxDimension/Math.max(decoded.width,decoded.height));
+    canvas=document.createElement("canvas");
+    canvas.width=Math.max(1,Math.round(decoded.width*scale));
+    canvas.height=Math.max(1,Math.round(decoded.height*scale));
+    const context=canvas.getContext("2d",{alpha:false});
+    if(!context)throw new Error("Canvas is unavailable");
+    context.fillStyle="#ffffff";
+    context.fillRect(0,0,canvas.width,canvas.height);
+    context.drawImage(decoded.source,0,0,canvas.width,canvas.height);
+    const recognition=await recognizePdfPage(worker,canvas,pdfBlob?.name||file.name,true,{includeReview:true});
+    if(!recognition.text)throw new Error("NO_OCR_TEXT");
+    const record=parsePayslipText(recognition.text,pdfBlob?.name||file.name,pdfBlob||null);
+    pages.push({pageNumber:1,canvas,lines:recognition.lines,confidence:recognition.confidence});
+    return {record,pages};
+  }catch(error){
+    if(canvas){canvas.width=0;canvas.height=0;}
+    throw error;
+  }finally{
+    decoded.cleanup();
+    if(worker)await worker.terminate();
   }
 }
 
 async function applyManualPayslipPdf(file){
   if(!(file instanceof Blob))return;
+  clearManualOcrReview();
   state.manualPdfBlob=file;
   state.manualPdfName=file.name||state.manualPdfName;
   state.manualPdfRemoved=false;
@@ -2776,12 +3231,12 @@ async function applyManualPayslipPdf(file){
   updateManualPdfAttachment();
 
   try{
-    const parsed=await parsePdf(file);
-    applyParsedPayslipToManualDialog(parsed);
+    const result=await parsePdfForManualReview(file);
+    buildManualOcrReview(result.record,result.reviewPages);
     showStatus(t("manualPdfParsed"),"success");
   }catch(error){
     console.warn(error);
-    showStatus(`${t("manualPdfParseError")}: ${error?.message||error}`,"error");
+    showStatus(t("ocrReviewParseFailed"),"error");
   }finally{
     state.manualPdfProcessing=false;
     state.manualPdfProcessingText="";
@@ -3391,6 +3846,7 @@ function applyLanguage(){
         removeButton.setAttribute("aria-label",t("customFieldRemove"));
       }
     });
+    renderManualOcrReview();
   }
   renderChartTabs();
   applySidebarCollapsedState();
@@ -3613,6 +4069,7 @@ document.getElementById("dialogClose").addEventListener("click",()=>document.get
 document.getElementById("monthDialog").addEventListener("click",event=>{if(event.target===event.currentTarget)event.currentTarget.close();});
 document.getElementById("manualDialogClose").addEventListener("click",()=>document.getElementById("manualDialog").close());
 document.getElementById("manualDialog").addEventListener("click",event=>{if(event.target===event.currentTarget)event.currentTarget.close();});
+document.getElementById("manualDialog").addEventListener("close",clearManualOcrReview);
 document.getElementById("brandButton").addEventListener("click",openReadmeDialog);
 document.getElementById("readmeDialogClose").addEventListener("click",()=>document.getElementById("readmeDialog").close());
 document.getElementById("readmeDialog").addEventListener("click",event=>{if(event.target===event.currentTarget)event.currentTarget.close();});
@@ -3652,6 +4109,8 @@ manualCameraInput.addEventListener("change",async()=>{
   }
   state.manualPdfRemoved=false;
   state.manualPdfProcessing=true;
+  state.manualPdfProcessingText=t("cameraProcessing");
+  clearManualOcrReview();
   updateManualPdfAttachment();
   try{
     const pdfBlob=await cameraImageToPdf(file);
@@ -3661,17 +4120,28 @@ manualCameraInput.addEventListener("change",async()=>{
     state.manualPdfBlob=new File([pdfBlob],`camera-${key}-${Date.now()}.pdf`,{type:"application/pdf"});
     state.manualPdfName=state.manualPdfBlob.name;
     state.manualPdfIsNew=true;
-    showStatus(t("cameraPdfCreated"),"success");
+    state.manualPdfProcessingText=t("manualPdfParsing");
+    updateManualPdfAttachment();
+    try{
+      const result=await parseManualPhotoReview(file,state.manualPdfBlob);
+      buildManualOcrReview(result.record,result.pages);
+      showStatus(t("manualPdfParsed"),"success");
+    }catch(error){
+      console.warn(error);
+      showStatus(t("ocrReviewParseFailed"),"error");
+    }
   }catch(error){
     console.warn(error);
     showStatus(`${t("cameraPdfError")} ${error?.message||error}`,"error");
   }finally{
     state.manualPdfProcessing=false;
+    state.manualPdfProcessingText="";
     updateManualPdfAttachment();
     manualCameraInput.value="";
   }
 });
 document.getElementById("manualRemovePdf").addEventListener("click",()=>{
+  clearManualOcrReview();
   state.manualPdfBlob=null;
   state.manualPdfName="";
   state.manualPdfRemoved=true;

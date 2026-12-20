@@ -61,14 +61,15 @@ Choose **Import > Enter manually** to open the monthly entry dialog.
 - Select the year and month.
 - Edit or add salary, component, deduction, leave, employee, and custom fields.
 - Use **Attach PDF** to attach a PDF to the same monthly record.
-- After attaching a PDF payslip, the app tries to extract period and salary
-  information locally and fills blank dialog fields. It does not save the
-  parsed record until **Save** or **Next** is selected. Camera snapshots are
-  attached as PDFs only and are not analyzed automatically.
+- After attaching a PDF or taking a photo, the app locally extracts period and
+  salary information with multi-pass OCR when needed. It shows editable source
+  crops, confidence, and approval checkboxes for each recognized value.
+  High-confidence values are approved automatically when the matching form
+  field is empty; nothing is saved until **Save** or **Next** is selected.
 - The attached PDF filename is clickable and opens the attached document.
-- On a mobile phone, use **Take Photo** to open the camera and convert the
-  captured image into a PDF attachment. The image is converted locally in the
-  browser.
+- On a mobile phone, use **Take Photo** to open the camera, convert the image
+  into a PDF attachment, and prepare local OCR review. The image is never
+  uploaded by this workflow.
 - **Save** stores the record and closes the dialog.
 - **Next** stores the record and opens the following month in the same dialog.
 
@@ -82,6 +83,8 @@ English language models (`slk+eng`). The Import menu includes an optional
 **Multiple OCR passes (slower)** checkbox. When enabled, each scanned page is
 evaluated with several page-segmentation modes and the most reliable result is
 used. Text-based PDFs remain on the direct PDF-text path and do not invoke OCR.
+Manual Import always uses multi-pass OCR and a field review step when OCR is
+needed, independently of this Import PDF checkbox.
 
 ## Data storage
 
