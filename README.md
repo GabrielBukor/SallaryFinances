@@ -87,6 +87,23 @@ used. Text-based PDFs remain on the direct PDF-text path and do not invoke OCR.
 Manual Import always uses multi-pass OCR and a field review step when OCR is
 needed, independently of this Import PDF checkbox.
 
+Currently recognized payslip layouts are:
+
+- older Slovak payroll format (`old`)
+- current Slovak format (`new`)
+- Siemens current Slovak layout (`new-siemens`)
+- English Siemens equivalent of the current layout (`new-en`), including
+  `BRUTTO/NETTO SALARY`, `TOTAL COST EMPLOYER`, `Pension EE/ER`, and `V-*`
+  leave abbreviations
+
+## Payslip JSON template
+
+[`templates/payslip-record-template.json`](templates/payslip-record-template.json)
+contains every currently recognized monthly-record field. It is intended as a
+starting point for adding or testing older and newer payslip formats. Replace the
+`period`, record metadata, and relevant values before using it as an importable
+JSON record; unrecognized or unavailable values may remain `null`.
+
 ## Data storage
 
 ### Folder authorization

@@ -1,0 +1,43 @@
+{
+  "document_type": "monthly_payslip",
+  "source_pdf": null,
+  "pdf_layout": null,
+  "period": {
+    "year": null,
+    "month": null,
+    "month_name": null
+  },
+  "employee": {
+    "personnel_number": null,
+    "name": null
+  },
+  "salary": {
+    "gross_hruba_mzda": null,
+    "net_cista_mzda_before_cuts": null,
+    "net_payment_to_account": null,
+    "total_cost_celkova_cena_prace": null
+  },
+  "components": {
+    "project_premium": null,
+    "bonus": null,
+    "overtime": null,
+    "christmas_reward": null,
+    "other_reward": null
+  },
+  "deductions": {
+    "mip_shares": null,
+    "canteen_meal_allowance": null,
+    "dds_employee": null,
+    "dds_employer": null
+  },
+  "leave": {
+    "remaining_days": null,
+    "entitlement_days": null,
+    "used_days": null,
+    "carried_over_days": null,
+    "adjustment_days": null,
+    "reduced_days": null,
+    "total_remaining_days": null
+  },
+  "raw_labels": []
+}

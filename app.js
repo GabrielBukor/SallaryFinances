@@ -369,30 +369,30 @@ const MANUAL_FIELD_SECTIONS = [
 ];
 
 const OCR_FIELD_PATTERNS = {
-  "period.year":["obdobie","za obdobie","ročný"],
-  "period.month":["obdobie","za obdobie","mesačná mzda","mesiac"],
-  "employee.personnel_number":["osobné číslo","osobne cislo","osobné č.","osobne c.","personal number"],
-  "employee.name":["meno a priezvisko","zamestnanec","employee name"],
-  "salary.gross_hruba_mzda":["hrubá mzda","hruba mzda"],
-  "salary.net_cista_mzda_before_cuts":["čistá mzda","cista mzda"],
-  "salary.net_payment_to_account":["mzda na účet","mzda na ucet","finančný prevod","financny prevod"],
-  "salary.total_cost_celkova_cena_prace":["celková cena práce","celkova cena prace"],
-  "components.project_premium":["projektová prémia","projektova premia","proj. prémia","proj. premia","var. odmena","variabilná odmena"],
+  "period.year":["obdobie","za obdobie","ročný","period","pay period","salary month"],
+  "period.month":["obdobie","za obdobie","mesačná mzda","mesiac","period","pay period","salary month"],
+  "employee.personnel_number":["os. číslo","os. cislo","osobné číslo","osobne cislo","osobné č.","osobne c.","personal number","employee number","employee no.","employee id","personnel number","id:"],
+  "employee.name":["meno a priezvisko","zamestnanec","employee name","employee"],
+  "salary.gross_hruba_mzda":["hrubá mzda","hruba mzda","gross salary","gross pay","gross earnings","brutto salary"],
+  "salary.net_cista_mzda_before_cuts":["čistá mzda","cista mzda","net salary","net pay","net income","netto salary"],
+  "salary.net_payment_to_account":["mzda na účet","mzda na ucet","finančný prevod","financny prevod","salary to account","salary on account","payment to account","bank transfer","bank account transfer","bank account","wage supplement to account"],
+  "salary.total_cost_celkova_cena_prace":["celková cena práce","celkova cena prace","total labor cost","total labour cost","total cost of labor","total employer cost","total cost employer"],
+  "components.project_premium":["projektová prémia","projektova premia","proj. prémia","proj. premia","var. odmena","variabilná odmena","project premium","project bonus","variable reward","variable pay"],
   "components.bonus":["bonus","bonusy"],
   "components.overtime":["nadčasy","nadcasy","nadčas","nadcas"],
-  "components.christmas_reward":["vianočná odmena","vianocna odmena"],
-  "components.other_reward":["iná odmena","ina odmena","odmena za cestu","odmena za služ. cestu"],
-  "deductions.mip_shares":["mip","zrážka mip","zrazka mip"],
-  "deductions.canteen_meal_allowance":["stravné","stravne","stravná jednotka","stravna jednotka"],
-  "deductions.dds_employee":["dds zamestnanec","dds zc"],
-  "deductions.dds_employer":["dds zamestnávateľ","dds zamestnavatel","dds zl"],
-  "leave.remaining_days":["d-zostat","zostatok dovolenky","ostávajúca dovolenka","ostavajuca dovolenka"],
-  "leave.entitlement_days":["d-nárok","d-narok","nárok dovolenky","narok dovolenky"],
-  "leave.used_days":["d-čerpaná","d-cerpana","čerpaná dovolenka","cerpana dovolenka"],
-  "leave.carried_over_days":["d-min.r.","dovolenka z minulého roku","dovolenka z minuleho roku"],
-  "leave.adjustment_days":["d-dodat.","dodatočné dni","dodatocne dni"],
-  "leave.reduced_days":["d-krátená","d-kratena","krátky zostatok","kratky zostatok"],
-  "leave.total_remaining_days":["celkový zostatok","celkovy zostatok","d-celk"]
+  "components.christmas_reward":["vianočná odmena","vianocna odmena","christmas bonus","christmas reward","christmas premium"],
+  "components.other_reward":["iná odmena","ina odmena","odmena za cestu","odmena za služ. cestu","business trip allowance","travel allowance","other reward"],
+  "deductions.mip_shares":["mip","zrážka mip","zrazka mip","mip deduction","mip shares"],
+  "deductions.canteen_meal_allowance":["stravné","stravne","stravná jednotka","stravna jednotka","meal allowance","meal allowance contribution","canteen allowance"],
+  "deductions.dds_employee":["dds zamestnanec","dds zc","dds employee","employee pension","employee social contribution","employee dds","pension ee"],
+  "deductions.dds_employer":["dds zamestnávateľ","dds zamestnavatel","dds zl","dds employer","employer pension","employer social contribution","employer dds","pension er"],
+  "leave.remaining_days":["d-zostat","zostatok dovolenky","ostávajúca dovolenka","ostavajuca dovolenka","leave balance","remaining leave","v-balance"],
+  "leave.entitlement_days":["d-nárok","d-narok","nárok dovolenky","narok dovolenky","leave entitlement","annual leave entitlement","v-this y"],
+  "leave.used_days":["d-čerpaná","d-cerpana","čerpaná dovolenka","cerpana dovolenka","leave taken","used leave","v-spent"],
+  "leave.carried_over_days":["d-min.r.","dovolenka z minulého roku","dovolenka z minuleho roku","carried-over leave","leave from previous year","opening leave balance","v-prev.y"],
+  "leave.adjustment_days":["d-dodat.","dodatočné dni","dodatocne dni","leave adjustment","additional leave","v-addit."],
+  "leave.reduced_days":["d-krátená","d-kratena","krátky zostatok","kratky zostatok","reduced leave","leave reduction","v-short"],
+  "leave.total_remaining_days":["celkový zostatok","celkovy zostatok","d-celk","total leave balance","total remaining leave"]
 };
 
 const state = {
@@ -950,7 +950,7 @@ function hasPayslipDocumentType(record){
   if(record.document_type==="other_document")return false;
   if(record.pdf_layout==="unknown")return false;
   const layout=record.pdf_layout;
-  if(layout==="historical"||layout==="old"||layout==="new")return true;
+  if(["historical","old","new","new-en","new-siemens"].includes(layout))return true;
   if(record.document_type==="monthly_payslip")return true;
   if(record.period?.year && record.period?.month){
     const salary=record.salary||{};
@@ -968,8 +968,7 @@ function recordQualityScore(record){
   if(!isValidMonthlyRecord(record))return -1;
   let score=0;
   if(record.document_type==="monthly_payslip")score+=100;
-  if(record.pdf_layout==="old")score+=40;
-  if(record.pdf_layout==="new")score+=40;
+  if(["old","new","new-en","new-siemens"].includes(record.pdf_layout))score+=40;
   if(record.pdf_layout==="historical")score+=30;
   if(record.pdfBlob instanceof Blob)score+=20;
   const recordSalary=record.salary||{};
@@ -1388,19 +1387,24 @@ function buildSeries(records){
 }
 
 function parseDecimal(value){
-  let cleaned=String(value).replace(/\u00a0/g,"").replace(/\s/g,"").replace("+","");
-  cleaned=cleaned.replace("-","");
-  if(cleaned.includes(",")) cleaned=cleaned.replace(/\./g,"").replace(",",".");
-  else {
-    const dots=cleaned.match(/\./g)?.length||0;
-    if(dots===1){const [left,right]=cleaned.split("."); cleaned=right.length===2?`${left}.${right}`:left;}
-    else if(dots>1) cleaned=cleaned.replace(/\./g,"");
+  let cleaned=String(value).replace(/\u00a0/g,"").replace(/\s/g,"").replace(/[+−-]/g,"");
+  const lastComma=cleaned.lastIndexOf(","),lastDot=cleaned.lastIndexOf(".");
+  if(lastComma>=0&&lastDot>=0){
+    cleaned=lastComma>lastDot?cleaned.replace(/\./g,"").replace(",","."):cleaned.replace(/,/g,"");
+  }else if(lastComma>=0){
+    const commaParts=cleaned.split(",");
+    const right=commaParts.at(-1)||"";
+    cleaned=right.length===3&&commaParts.length===2?cleaned.replace(/,/g,""):commaParts.join(".");
+  }else if(lastDot>=0){
+    const dotParts=cleaned.split(".");
+    const right=dotParts.at(-1)||"";
+    if(dotParts.length>2||right.length===3&&dotParts.length===2)cleaned=dotParts.join("");
   }
   const number=Number(cleaned);
   return Number.isFinite(number)?Math.round(number*100)/100:null;
 }
 function decimalValues(text){
-  return text.match(/[+-]?\d{1,3}(?:[. ]\d{3})*,\d{1,2}|[+-]?\d+,\d{1,2}|[+-]?\d+\.\d{1,2}|[+-]?\d+(?![A-Za-z])/g)||[];
+  return text.match(/[+-]?\d{1,3}(?:,\d{3})+\.\d{1,4}|[+-]?\d{1,3}(?:[. ]\d{3})*,\d{1,4}|[+-]?\d+,\d{1,4}|[+-]?\d+\.\d{1,4}|[+-]?\d+(?![A-Za-z])/g)||[];
 }
 function labeledValue(text,labelPattern,takeLast=false){
   for(const line of text.split(/\r?\n/)){
@@ -1439,7 +1443,20 @@ function componentValue(text,labelPattern){
   return found?Math.round(total*100)/100:null;
 }
 
-const monthMap={januar:1,februar:2,marec:3,april:4,maj:5,jun:6,jul:7,august:8,september:9,oktober:10,november:11,december:12};
+const monthMap={
+  januar:1,january:1,
+  februar:2,february:2,
+  marec:3,march:3,
+  april:4,
+  maj:5,may:5,
+  jun:6,june:6,
+  jul:7,july:7,
+  august:8,
+  september:9,
+  oktober:10,october:10,
+  november:11,
+  december:12
+};
 function normalizeWord(value){ return value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(); }
 function periodFromText(text,fileName){
   let year=null,month=null;
@@ -1458,21 +1475,43 @@ function periodFromText(text,fileName){
     }
     break;
   }
-  const monthMatch=text.match(/\b(január|február|marec|apríl|máj|jún|júl|august|september|október|november|december)\s*[,-]?\s*(20\d{2})\b/i);
+  const monthMatch=text.match(/\b(január|február|marec|apríl|máj|jún|júl|august|september|október|november|december|january|february|march|april|may|june|july|october)\s*[,-]?\s*(20\d{2})\b/i);
   if(monthMatch){month=monthMap[normalizeWord(monthMatch[1])]||month;year=Number(monthMatch[2]);}
-  const periodMatch=text.match(/\b(obdobie|za obdobie|mesačná mzda)\s*[:\-]?\s*(0?[1-9]|1[0-2])[./ -]+(20\d{2})\b/i);
+  const periodMatch=text.match(/\b(obdobie|za obdobie|mesačná mzda|period|pay period|for period|salary month)\s*[:\-]?\s*(0?[1-9]|1[0-2])[./ -]+(20\d{2})\b/i);
   if(periodMatch){month=Number(periodMatch[2]);year=Number(periodMatch[3]);}
+  const englishPeriodMatch=text.match(/\b(?:period|pay period|for period|salary month)\s*[:\-]?\s*(20\d{2})[./ -]+(0?[1-9]|1[0-2])\b/i);
+  if(englishPeriodMatch){year=Number(englishPeriodMatch[1]);month=Number(englishPeriodMatch[2]);}
   return {year,month,month_name:month?monthNames.sk[month-1]:null};
 }
 function classifyLayout(text){
-  const normalized=normalizeWord(text);
+  const normalized=normalizeWord(text).replace(/\s+/g," ");
   if(normalized.includes("vyplata za obdobie")) return "old";
+  const englishCurrentMarkers=[
+    "gross salary","gross pay","brutto salary","net salary","net pay","netto salary",
+    "total labor cost","total labour cost","total cost employer","total employer cost",
+    "salary to account","salary on account","payment to account","bank account transfer",
+    "bank transfer","employee pension","pension ee"
+  ].filter(marker=>normalized.includes(marker)).length;
+  if(englishCurrentMarkers>=2) return "new-en";
+  if(normalized.includes("siemens healthcare")&&(
+    normalized.includes("druh pp")||normalized.includes("d-zostat")||normalized.includes("celkova cena prace")
+  )) return "new-siemens";
   if(normalized.includes("doplatok mzdy")||normalized.includes("cista mzda")||normalized.includes("celkova cena prace")) return "new";
   return "unknown";
 }
 function extractLeave(text,layout){
   const leave={remaining_days:null,entitlement_days:null,used_days:null,carried_over_days:null,adjustment_days:null,reduced_days:null,total_remaining_days:null};
-  if(layout==="new"){
+  if(layout==="new-en"){
+    leave.remaining_days=labeledValue(text,"V-balance\\s*:|Leave\\s+balance|Remaining\\s+leave(?:\\s+balance)?|Leave\\s+remaining");
+    leave.entitlement_days=labeledValue(text,"V-this\\s+y\\s*:|Leave\\s+entitlement|Annual\\s+leave\\s+entitlement");
+    leave.used_days=labeledValue(text,"V-spent\\s*:|Leave\\s+taken|Used\\s+leave");
+    leave.carried_over_days=labeledValue(text,"V-prev\\.\\s*y\\s*:|Carried[ -]over\\s+leave|Leave\\s+from\\s+(?:previous|last)\\s+year|Opening\\s+leave\\s+balance");
+    leave.adjustment_days=labeledValue(text,"V-addit\\s*\\.:|Leave\\s+adjustment|Additional\\s+leave");
+    leave.reduced_days=labeledValue(text,"V-short\\s*:|Reduced\\s+leave|Leave\\s+reduction");
+    leave.total_remaining_days=labeledValue(text,"Total\\s+(?:remaining\\s+)?leave(?:\\s+balance)?")??leave.remaining_days;
+    return leave;
+  }
+  if(layout==="new"||layout==="new-siemens"){
     leave.remaining_days=labeledValue(text,"D-zostat.");
     leave.entitlement_days=labeledValue(text,"D-nárok|D-narok");
     leave.used_days=labeledValue(text,"D-čerpaná|D-cerpana");
@@ -1500,6 +1539,14 @@ function extractSalary(text,layout){
     net_cista_mzda_before_cuts:labeledValue(text,"Č\\s*ist[aá]\\s+mzda|C\\s*ist[aá]\\s+mzda|CISTA MZDA",true) ?? crossLineLabeledValue(text,"Č\\s*ist[aá]\\s+mzda|C\\s*ist[aá]\\s+mzda|CISTA MZDA",true),
     net_payment_to_account:labeledValue(text,"Finančný prevod",true) ?? crossLineLabeledValue(text,"Finančný prevod|Financny prevod",true),
     total_cost_celkova_cena_prace:labeledValue(text,"Celková\\s+cena\\s+práce\\s*:") ?? crossLineLabeledValue(text,"CELKOVÁ\\s+CENA\\s+PRÁCE|CELKOVA\\s+CENA\\s+PRACE|Celková\\s+cena\\s+práce|Celkova\\s+cena\\s+prace"),
+  };
+  if(layout==="new-en") return {
+    gross_hruba_mzda:labeledValue(text,"^\\s*(?:GROSS|BRUTTO)\\s+(?:SALARY|PAY)\\s*[.]*") ?? crossLineLabeledValue(text,"(?:GROSS|BRUTTO)\\s+(?:SALARY|PAY)"),
+    net_cista_mzda_before_cuts:labeledValue(text,"^\\s*NET(?:TO)?\\s+(?:SALARY|PAY|INCOME)\\s*[.]*",true) ?? crossLineLabeledValue(text,"NET(?:TO)?\\s+(?:SALARY|PAY|INCOME)",true),
+    net_payment_to_account:labeledValue(text,"BANK\\s+ACCOUNT\\s+TRANSFER|Bank\\s+account\\s*[.]*|Salary\\s+(?:to|on)\\s+account|Payment\\s+to\\s+account|Bank\\s+transfer|WAGE\\s+SUPPLEMENT.*?ACCOUNT",true)
+      ?? crossLineLabeledValue(text,"BANK\\s+ACCOUNT\\s+TRANSFER|Bank\\s+account\\s*[.]*|Salary\\s+(?:to|on)\\s+account|Payment\\s+to\\s+account|Bank\\s+transfer|WAGE\\s+SUPPLEMENT.*?ACCOUNT",true),
+    total_cost_celkova_cena_prace:labeledValue(text,"TOTAL\\s+COST\\s+EMPLOYER|TOTAL\\s+(?:LABOR|LABOUR)\\s+COST|TOTAL\\s+COST\\s+OF\\s+(?:LABOR|LABOUR)|TOTAL\\s+EMPLOYER\\s+COST",false)
+      ?? crossLineLabeledValue(text,"TOTAL\\s+COST\\s+EMPLOYER|TOTAL\\s+(?:LABOR|LABOUR)\\s+COST|TOTAL\\s+COST\\s+OF\\s+(?:LABOR|LABOUR)|TOTAL\\s+EMPLOYER\\s+COST",false),
   };
   let accountValue=labeledValue(text,"Mzda\\s+na\\s+účet|Mzda\\s+na\\s+ucet|DOPLATOK\\s+MZDY.*?ÚČET|Finančný\\s+prevod|Financny\\s+prevod",true)
     ?? crossLineLabeledValue(text,"Mzda\\s+na\\s+účet|Mzda\\s+na\\s+ucet|DOPLATOK\\s+MZDY.*?ÚČET|Finančný\\s+prevod|Financny\\s+prevod",true);
@@ -1534,6 +1581,13 @@ function extractComponents(text,layout){
     christmas_reward:componentValue(text,"Vianočná odmena"),
     other_reward:componentValue(text,"Odmena za cest|Ročná odmena")
   };
+  if(layout==="new-en") return {
+    project_premium:componentValue(text,"Project\\s+(?:premium|bonus)|Variable\\s+(?:reward|pay|bonus)"),
+    bonus:componentValue(text,"^\\s*(?:Bonus(?:es)?|Bonuses)\\b(?!.*tax)"),
+    overtime:componentValue(text,"Overtime(?:\\s+pay)?"),
+    christmas_reward:componentValue(text,"Christmas\\s+(?:bonus|reward|premium)"),
+    other_reward:componentValue(text,"Business\\s+trip\\s+allowance|Travel\\s+allowance|Other\\s+reward")
+  };
   return {
     project_premium:componentValue(text,"Var\\. odmena|Variabilná odmena|Proj\\. odmena|Projektová odmena"),
     bonus:componentValue(text,"^(?!.*Daňový bonus).*Bonus"),
@@ -1542,16 +1596,32 @@ function extractComponents(text,layout){
     other_reward:componentValue(text,"Odmena za služ\\. cestu\\.|Odmena za cest")
   };
 }
-function extractDeductions(text){
+function extractDeductions(text,layout="new"){
+  const mealAllowance=layout==="new-siemens"
+    ? labeledValue(text,"Fin\\.prísp\\. na stravu|Fin\\.prisp\\. na stravu",false)
+    : layout==="new-en"
+      ? labeledValue(text,"^\\s*Meal\\s+allowance\\s*\\.{2,}|Meal\\s+allowance\\s+(?:contribution|payment|amount)|Meal\\s+contribution|Canteen\\s+allowance",true)
+      : labeledValue(text,"Stravné(?!\\s+nárok\\s+dni)|Stravne(?!\\s+narok\\s+dni)|Jedál(?:en)?ka|Jedal(?:en)?ka|Stravná\\s+jednotka|Stravna\\s+jednotka",true);
+  if(layout==="new-en") return {
+    mip_shares:labeledValue(text,"MIP\\s+(?:deduction|shares)|MIP",true),
+    canteen_meal_allowance:mealAllowance,
+    dds_employee:labeledValue(text,"DDS\\s*(?:-|:)\\s*employee|Employee\\s+(?:pension|social\\s+contribution|DDS)|Pension\\s+EE",true),
+    dds_employer:labeledValue(text,"DDS\\s*(?:-|:)\\s*employer|Employer\\s+(?:pension|social\\s+contribution|DDS)|Pension\\s+ER",true)
+  };
   return {
     mip_shares:labeledValue(text,"MIP|Zrážka MIP",true),
-    canteen_meal_allowance:labeledValue(text,"Stravné|Jedál(?:en)?ka|Stravná jednotka",true),
+    canteen_meal_allowance:mealAllowance,
     dds_employee:labeledValue(text,"DDS ZC|DDS - zamestnanec",true),
     dds_employer:labeledValue(text,"DDS - zamestnávateľ|Zvýš\\.zák\\.o DDS ZL",true)
   };
 }
 function extractRawLabels(text){
-  const patterns=["Celková cena práce","HRUBÁ MZDA","ČISTÁ MZDA","Mzda na účet","Vianočná odmena","Zrážka MIP","D-zostat","DDS","Dovolenka"];
+  const patterns=[
+    "Celková cena práce","HRUBÁ MZDA","ČISTÁ MZDA","Mzda na účet","Vianočná odmena","Zrážka MIP","D-zostat","DDS","Dovolenka",
+    "Total labor cost","Total labour cost","Total cost employer","GROSS SALARY","BRUTTO SALARY","NET SALARY","NETTO SALARY",
+    "Salary to account","Bank transfer","Bank account transfer","Christmas bonus","Christmas reward","MIP deduction",
+    "Pension EE","Pension ER","Leave balance","V-balance"
+  ];
   return text.split(/\r?\n/).map(v=>v.trim()).filter(v=>patterns.some(p=>new RegExp(p,"i").test(v)));
 }
 async function extractPdfText(file){
@@ -1582,9 +1652,23 @@ function extractEmployee(text){
   for(const line of text.split(/\r?\n/)){
     const normalized=line.trim();
     if(!normalized)continue;
-    if(personnelNumber===null){
-      const personnelMatch=normalized.match(/(?:osobn[ée]\s*[čc]\.|osobn[ée]\s*[čc]íslo|personal\s*(?:number|no\.?)|pers\.\s*[čc]\.?|[čc]íslo\s+zamestnanca)\s*[:#\-]?\s*([A-Za-z0-9_-]+)/i);
-      if(personnelMatch)personnelNumber=personnelMatch[1];
+    const personnelMatch=normalized.match(/(?:Os\.\s*(?:číslo|cislo)|Osobn[ée]\s*(?:číslo|cislo)|osobn[ée]\s*[čc]\.?|personal\s*(?:number|no\.?)|pers\.\s*[čc]\.?|employee\s*(?:no\.?|id|number)|(?:^|\s)ID|[čc]íslo\s+zamestnanca)\s*[:#\-]?\s*([A-Za-z0-9_-]+)/i);
+    if(personnelMatch){
+      personnelNumber??=personnelMatch[1];
+      if(name===null){
+        const trailing=normalized.slice(personnelMatch.index+personnelMatch[0].length).trim();
+        const leading=normalized.slice(0,personnelMatch.index).trim();
+        const trailingName=trailing.replace(/^(?:stredisko|center|centre|department)\s*[:#]?\s*.*$/i,"").trim();
+        const candidate=(trailingName&&/[A-Za-zÁ-ž]{2,}/.test(trailingName)?trailingName:leading)
+          .replace(/\s{2,}/g," ").trim();
+        if(candidate&&!/siemens|healthcare/i.test(candidate))name=candidate;
+      }
+    }
+    const headerIdentity=normalized.match(/^(.*?)\s+(?:Os\.\s*(?:číslo|cislo)|Osobn[ée]\s*(?:číslo|cislo)|Employee\s*(?:No\.?|ID|Number)|Personnel\s*(?:No\.?|ID|Number))\s*[:#\-]?\s*([A-Za-z0-9_-]+)/i);
+    if(headerIdentity){
+      const candidate=headerIdentity[1].replace(/\s{2,}/g," ").trim();
+      if(candidate&&!/siemens|healthcare/i.test(candidate))name??=candidate;
+      personnelNumber??=headerIdentity[2];
     }
     if(name===null){
       const nameMatch=normalized.match(/(?:meno\s+a\s+priezvisko|zamestnanec|employee\s+name)\s*[:\-]\s*(.+)$/i);
@@ -1612,7 +1696,7 @@ function parsePayslipText(text,fileName,pdfBlob=null){
     employee:extractEmployee(text),
     salary:extractSalary(text,layout),
     components:extractComponents(text,layout),
-    deductions:extractDeductions(text),
+    deductions:extractDeductions(text,layout),
     leave:extractLeave(text,layout),
     raw_labels:extractRawLabels(text),
     pdfBlob:pdfBlob||null,
