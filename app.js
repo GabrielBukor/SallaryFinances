@@ -130,6 +130,11 @@ const I18N = {
     noPdfAttached: "Žiadny PDF nie je priložený",
     pdfAttached: "Priložený PDF",
     cameraProcessing: "Vytváram PDF z fotografie…",
+    ocrPreparing: "Pripravujem dokument",
+    ocrLoadingModels: "Načítavam OCR modely",
+    ocrRendering: "Pripravujem stranu",
+    ocrRecognizing: "Rozpoznávam stranu",
+    ocrReviewing: "Pripravujem kontrolu",
     cameraPdfCreated: "Fotografia bola prevedená na PDF",
     cameraPdfError: "Fotografiu sa nepodarilo previesť na PDF.",
     manualPdfParsing: "Načítavam údaje z dokumentu…",
@@ -249,6 +254,11 @@ const I18N = {
     noPdfAttached: "No PDF attached",
     pdfAttached: "Attached PDF",
     cameraProcessing: "Creating PDF from photo…",
+    ocrPreparing: "Preparing document",
+    ocrLoadingModels: "Loading OCR models",
+    ocrRendering: "Preparing page",
+    ocrRecognizing: "Recognizing page",
+    ocrReviewing: "Preparing review",
     cameraPdfCreated: "Photo converted to PDF",
     cameraPdfError: "The photo could not be converted to PDF.",
     manualPdfParsing: "Reading information from the document…",
@@ -1609,15 +1619,23 @@ function parsePayslipText(text,fileName,pdfBlob=null){
   };
 }
 
-async function createTesseractWorker(){
+async function createTesseractWorker({progressState=null}={}){
   const module=await import("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js");
   const api=module.default||module;
   const createWorker=api.createWorker;
   if(typeof createWorker!=="function")throw new Error("Tesseract createWorker is unavailable");
+  const options=progressState?{
+    logger(message){
+      const fraction=Math.max(0,Math.min(1,Number(message?.progress)||0));
+      const start=Number(progressState.start)||0;
+      const end=Number(progressState.end)||start;
+      progressState.onUpdate?.(start+(end-start)*fraction,progressState.label);
+    }
+  }:{};
   let lastError=null;
   for(const languages of ["slk+eng","slk","eng"]){
     try{
-      return await createWorker(languages,1,{});
+      return await createWorker(languages,1,options);
     }catch(error){
       lastError=error;
       console.warn(`Tesseract OCR language pack failed: ${languages}`,error);
@@ -1701,10 +1719,16 @@ function extractTesseractReviewLines(data){
   });
 }
 
-async function recognizePdfPage(worker,canvas,fileName,multiPass,{includeReview=false}={}){
+async function recognizePdfPage(worker,canvas,fileName,multiPass,{includeReview=false,progressState=null,progressStart=0,progressEnd=100,progressLabel=""}={}){
   const modes=multiPass?[3,6,4]:[6];
   let best={text:"",score:-Infinity,confidence:0,lines:[]};
-  for(const pageSegMode of modes){
+  for(let passIndex=0;passIndex<modes.length;passIndex++){
+    const pageSegMode=modes[passIndex];
+    if(progressState){
+      progressState.start=progressStart+(progressEnd-progressStart)*passIndex/modes.length;
+      progressState.end=progressStart+(progressEnd-progressStart)*(passIndex+1)/modes.length;
+      progressState.label=progressLabel||t("ocrRecognizing");
+    }
     await worker.setParameters({
       tessedit_pageseg_mode:String(pageSegMode),
       preserve_interword_spaces:"1"
@@ -1724,15 +1748,20 @@ async function recognizePdfPage(worker,canvas,fileName,multiPass,{includeReview=
   return best;
 }
 
-async function ocrPdfPages(file,{multiPass=false,includeReview=false}={}){
+async function ocrPdfPages(file,{multiPass=false,includeReview=false,onProgress=null}={}){
   const pdfjsLib=await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs");
   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
   const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
-  const worker=await createTesseractWorker();
+  const progressState=onProgress?{
+    start:10,end:25,label:t("ocrLoadingModels"),onUpdate:onProgress
+  }:null;
+  if(onProgress)onProgress(10,t("ocrLoadingModels"));
+  const worker=await createTesseractWorker({progressState});
   const pages=[];
   const reviewPages=[];
   try{
     for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
+      if(onProgress)onProgress(25+(pageNumber-1)/Math.max(1,pdf.numPages)*60,t("ocrRendering"));
       const page=await pdf.getPage(pageNumber);
       const viewport=page.getViewport({scale:2.5});
       const canvas=document.createElement("canvas");
@@ -1743,7 +1772,13 @@ async function ocrPdfPages(file,{multiPass=false,includeReview=false}={}){
       context.fillStyle="#ffffff";
       context.fillRect(0,0,canvas.width,canvas.height);
       await page.render({canvasContext:context,viewport}).promise;
-      const recognition=await recognizePdfPage(worker,canvas,file.name,multiPass,{includeReview});
+      const recognition=await recognizePdfPage(worker,canvas,file.name,multiPass,{
+        includeReview,
+        progressState,
+        progressStart:25+(pageNumber-1)/Math.max(1,pdf.numPages)*60,
+        progressEnd:25+pageNumber/Math.max(1,pdf.numPages)*60,
+        progressLabel:`${t("ocrRecognizing")} ${pageNumber}/${pdf.numPages}`
+      });
       if(recognition.text)pages.push(recognition.text);
       if(includeReview){
         reviewPages.push({pageNumber,canvas,lines:recognition.lines,confidence:recognition.confidence});
@@ -1799,13 +1834,14 @@ function buildPdfTextReviewLines(items,viewport,pdfjsLib){
   return lines.map(({baseline,...line})=>line);
 }
 
-async function extractPdfTextReviewPages(file){
+async function extractPdfTextReviewPages(file,{onProgress=null}={}){
   const pdfjsLib=await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs");
   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
   const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
   const pages=[];
   try{
     for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
+      onProgress?.(35+(pageNumber-1)/Math.max(1,pdf.numPages)*55,`${t("ocrRendering")} ${pageNumber}/${pdf.numPages}`);
       const page=await pdf.getPage(pageNumber);
       const viewport=page.getViewport({scale:2});
       const canvas=document.createElement("canvas");
@@ -1823,6 +1859,7 @@ async function extractPdfTextReviewPages(file){
         lines:buildPdfTextReviewLines(content.items||[],viewport,pdfjsLib),
         confidence:100
       });
+      onProgress?.(35+pageNumber/Math.max(1,pdf.numPages)*55,`${t("ocrRendering")} ${pageNumber}/${pdf.numPages}`);
     }
     return pages;
   }catch(error){
@@ -1835,13 +1872,17 @@ async function extractPdfTextReviewPages(file){
 }
 
 async function parsePdfForManualReview(file){
+  setManualOcrProgress(5,t("ocrPreparing"));
   const text=await extractPdfText(file);
   try{
     const record=parsePayslipText(text,file.name,file);
-    return {record,reviewPages:await extractPdfTextReviewPages(file)};
+    const reviewPages=await extractPdfTextReviewPages(file,{onProgress:setManualOcrProgress});
+    setManualOcrProgress(92,t("ocrReviewing"));
+    return {record,reviewPages};
   }catch(error){
-    const ocr=await ocrPdfPages(file,{multiPass:true,includeReview:true});
+    const ocr=await ocrPdfPages(file,{multiPass:true,includeReview:true,onProgress:setManualOcrProgress});
     try{
+      setManualOcrProgress(92,t("ocrReviewing"));
       return {record:parsePayslipText(ocr.text,file.name,file),reviewPages:ocr.pages};
     }catch(ocrError){
       disposeManualReviewPages(ocr.pages);
@@ -2753,6 +2794,33 @@ function updateManualPdfAttachment(){
   if(remove)remove.hidden=state.manualPdfProcessing||state.manualPdfRemoved||!state.manualPdfName;
 }
 
+function setManualOcrProgress(percent,label){
+  const wrap=document.getElementById("manualOcrProgress");
+  const progressLabel=document.getElementById("manualOcrProgressLabel");
+  const bar=document.getElementById("manualOcrProgressBar");
+  const text=document.getElementById("manualOcrProgressPercent");
+  const track=document.querySelector(".manual-ocr-progress-track");
+  if(!wrap)return;
+  const safePercent=Math.max(0,Math.min(100,Math.round(Number(percent)||0)));
+  wrap.hidden=false;
+  if(progressLabel)progressLabel.textContent=label||t("ocrPreparing");
+  if(bar)bar.style.width=`${safePercent}%`;
+  if(text)text.textContent=`${safePercent}%`;
+  if(track){
+    track.setAttribute("aria-valuenow",String(safePercent));
+    track.setAttribute("aria-label",progressLabel?.textContent||t("ocrPreparing"));
+  }
+}
+
+function hideManualOcrProgress(){
+  const wrap=document.getElementById("manualOcrProgress");
+  if(wrap)wrap.hidden=true;
+  const bar=document.getElementById("manualOcrProgressBar");
+  if(bar)bar.style.width="0";
+  const text=document.getElementById("manualOcrProgressPercent");
+  if(text)text.textContent="0%";
+}
+
 async function openManualAttachedPdf(){
   let file=state.manualPdfBlob instanceof Blob?state.manualPdfBlob:null;
   if(!file&&state.folderHandle&&state.manualPdfName){
@@ -2888,6 +2956,7 @@ function renderManualSections(record){
 
 async function openManualDialog(year=null,month=null){
   const records=await dbGetAll();
+  hideManualOcrProgress();
   clearManualOcrReview();
   const now=new Date();
   const selectedYear=Number(year||now.getFullYear());
@@ -3193,8 +3262,12 @@ async function parseManualPhotoReview(file,pdfBlob){
   let worker=null;
   const pages=[];
   let canvas=null;
+  const progressState={
+    start:15,end:30,label:t("ocrLoadingModels"),onUpdate:setManualOcrProgress
+  };
   try{
-    worker=await createTesseractWorker();
+    setManualOcrProgress(15,t("ocrLoadingModels"));
+    worker=await createTesseractWorker({progressState});
     const maxDimension=2400;
     const scale=Math.min(1,maxDimension/Math.max(decoded.width,decoded.height));
     canvas=document.createElement("canvas");
@@ -3205,10 +3278,18 @@ async function parseManualPhotoReview(file,pdfBlob){
     context.fillStyle="#ffffff";
     context.fillRect(0,0,canvas.width,canvas.height);
     context.drawImage(decoded.source,0,0,canvas.width,canvas.height);
-    const recognition=await recognizePdfPage(worker,canvas,pdfBlob?.name||file.name,true,{includeReview:true});
+    setManualOcrProgress(35,t("ocrRecognizing"));
+    const recognition=await recognizePdfPage(worker,canvas,pdfBlob?.name||file.name,true,{
+      includeReview:true,
+      progressState,
+      progressStart:35,
+      progressEnd:92,
+      progressLabel:t("ocrRecognizing")
+    });
     if(!recognition.text)throw new Error("NO_OCR_TEXT");
     const record=parsePayslipText(recognition.text,pdfBlob?.name||file.name,pdfBlob||null);
     pages.push({pageNumber:1,canvas,lines:recognition.lines,confidence:recognition.confidence});
+    setManualOcrProgress(94,t("ocrReviewing"));
     return {record,pages};
   }catch(error){
     if(canvas){canvas.width=0;canvas.height=0;}
@@ -3229,10 +3310,12 @@ async function applyManualPayslipPdf(file){
   state.manualPdfProcessing=true;
   state.manualPdfProcessingText=t("manualPdfParsing");
   updateManualPdfAttachment();
+  setManualOcrProgress(3,t("ocrPreparing"));
 
   try{
     const result=await parsePdfForManualReview(file);
     buildManualOcrReview(result.record,result.reviewPages);
+    setManualOcrProgress(100,t("ocrReviewing"));
     showStatus(t("manualPdfParsed"),"success");
   }catch(error){
     console.warn(error);
@@ -3241,6 +3324,7 @@ async function applyManualPayslipPdf(file){
     state.manualPdfProcessing=false;
     state.manualPdfProcessingText="";
     updateManualPdfAttachment();
+    hideManualOcrProgress();
   }
 }
 
@@ -4069,7 +4153,10 @@ document.getElementById("dialogClose").addEventListener("click",()=>document.get
 document.getElementById("monthDialog").addEventListener("click",event=>{if(event.target===event.currentTarget)event.currentTarget.close();});
 document.getElementById("manualDialogClose").addEventListener("click",()=>document.getElementById("manualDialog").close());
 document.getElementById("manualDialog").addEventListener("click",event=>{if(event.target===event.currentTarget)event.currentTarget.close();});
-document.getElementById("manualDialog").addEventListener("close",clearManualOcrReview);
+document.getElementById("manualDialog").addEventListener("close",()=>{
+  clearManualOcrReview();
+  hideManualOcrProgress();
+});
 document.getElementById("brandButton").addEventListener("click",openReadmeDialog);
 document.getElementById("readmeDialogClose").addEventListener("click",()=>document.getElementById("readmeDialog").close());
 document.getElementById("readmeDialog").addEventListener("click",event=>{if(event.target===event.currentTarget)event.currentTarget.close();});
@@ -4112,6 +4199,7 @@ manualCameraInput.addEventListener("change",async()=>{
   state.manualPdfProcessingText=t("cameraProcessing");
   clearManualOcrReview();
   updateManualPdfAttachment();
+  setManualOcrProgress(5,t("cameraProcessing"));
   try{
     const pdfBlob=await cameraImageToPdf(file);
     const year=Number(document.getElementById("manualYear").value)||new Date().getFullYear();
@@ -4122,9 +4210,11 @@ manualCameraInput.addEventListener("change",async()=>{
     state.manualPdfIsNew=true;
     state.manualPdfProcessingText=t("manualPdfParsing");
     updateManualPdfAttachment();
+    setManualOcrProgress(15,t("ocrPreparing"));
     try{
       const result=await parseManualPhotoReview(file,state.manualPdfBlob);
       buildManualOcrReview(result.record,result.pages);
+      setManualOcrProgress(100,t("ocrReviewing"));
       showStatus(t("manualPdfParsed"),"success");
     }catch(error){
       console.warn(error);
@@ -4137,11 +4227,13 @@ manualCameraInput.addEventListener("change",async()=>{
     state.manualPdfProcessing=false;
     state.manualPdfProcessingText="";
     updateManualPdfAttachment();
+    hideManualOcrProgress();
     manualCameraInput.value="";
   }
 });
 document.getElementById("manualRemovePdf").addEventListener("click",()=>{
   clearManualOcrReview();
+  hideManualOcrProgress();
   state.manualPdfBlob=null;
   state.manualPdfName="";
   state.manualPdfRemoved=true;

@@ -219,6 +219,14 @@
           <button id="manualPdfName" class="manual-pdf-name" type="button" disabled>Žiadny PDF nie je priložený</button>
           <button id="manualRemovePdf" class="manual-remove-pdf" type="button" data-i18n="removePdf" hidden>Odstrániť PDF</button>
         </div>
+        <div id="manualOcrProgress" class="manual-ocr-progress" role="status" aria-live="polite" hidden>
+          <span class="manual-ocr-progress-spinner" aria-hidden="true"></span>
+          <span id="manualOcrProgressLabel" class="manual-ocr-progress-label"></span>
+          <div class="manual-ocr-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="manualOcrProgressBar" class="manual-ocr-progress-bar"></div>
+          </div>
+          <strong id="manualOcrProgressPercent" class="manual-ocr-progress-percent">0%</strong>
+        </div>
         <section id="manualOcrReview" class="manual-ocr-review" hidden>
           <div class="manual-ocr-review-header">
             <div>

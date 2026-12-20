@@ -69,7 +69,8 @@ Choose **Import > Enter manually** to open the monthly entry dialog.
 - The attached PDF filename is clickable and opens the attached document.
 - On a mobile phone, use **Take Photo** to open the camera, convert the image
   into a PDF attachment, and prepare local OCR review. The image is never
-  uploaded by this workflow.
+  uploaded by this workflow. A compact spinner and percentage show PDF/OCR
+  preparation, recognition, and review progress.
 - **Save** stores the record and closes the dialog.
 - **Next** stores the record and opens the following month in the same dialog.
 
